@@ -146,7 +146,7 @@ Happy to swap any of these. This is a starting point.
 - [x] Do you want to build BuddyUp for P3? If you'd rather pitch something else, let's compare by
       Nov 18, 2026.
 - [x] Is the work split OK, or should we swap areas? (agreed as proposed)
-- [ ] Post the idea in Slack #projects for approval as soon as we agree. The hard deadline is one
+- [x] Post the idea in Slack #projects for approval as soon as we agree. The hard deadline is one
       week before the deadline, so no later than Dec 1, 2026 (was Dec 9 before the deadline moved).
 - [ ] Kick off Sprint 1 by Nov 20, 2026: reset milestones, add you as a collaborator with admin
       rights, and set up Claude Code on both machines.
