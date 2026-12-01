@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { InterestTagInput } from "@/components/profile/InterestTagInput";
 import { ProfileCard } from "@/components/profile/ProfileCard";
@@ -40,6 +40,8 @@ export function ProfileEditor({ initialProfile }: { initialProfile: MyProfile })
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const yearId = useId();
+  const yearErrorId = `${yearId}-error`;
 
   useEffect(() => {
     if (!toast) return;
@@ -108,14 +110,14 @@ export function ProfileEditor({ initialProfile }: { initialProfile: MyProfile })
             onChange={(event) => setForm({ ...form, major: event.target.value })}
           />
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="profile-grad-year" className="font-bold text-ink">
+            <label htmlFor={yearId} className="font-bold text-ink">
               Graduation year
             </label>
             <select
-              id="profile-grad-year"
+              id={yearId}
               value={form.gradYear ?? ""}
               aria-invalid={errors.gradYear ? true : undefined}
-              aria-describedby={errors.gradYear ? "profile-grad-year-error" : undefined}
+              aria-describedby={errors.gradYear ? yearErrorId : undefined}
               onChange={(event) =>
                 setForm({ ...form, gradYear: event.target.value === "" ? null : Number(event.target.value) })
               }
@@ -129,7 +131,7 @@ export function ProfileEditor({ initialProfile }: { initialProfile: MyProfile })
               ))}
             </select>
             {errors.gradYear ? (
-              <p id="profile-grad-year-error" role="alert" className="text-sm font-bold text-danger">
+              <p id={yearErrorId} role="alert" className="text-sm font-bold text-danger">
                 {errors.gradYear}
               </p>
             ) : null}
