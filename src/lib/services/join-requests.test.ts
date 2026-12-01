@@ -292,9 +292,8 @@ describe("requestToJoin", () => {
 describe("REQUEST_TRANSITIONS", () => {
   it("documents who may move a request from which state (US-07 AC4)", () => {
     expect(REQUEST_TRANSITIONS.WITHDRAWN).toEqual({ from: ["PENDING"], actor: "requester", implemented: true });
-    // TODO(#11): approve and decline are the host's actions and are not available yet.
-    expect(REQUEST_TRANSITIONS.APPROVED).toEqual({ from: ["PENDING"], actor: "host", implemented: false });
-    expect(REQUEST_TRANSITIONS.DECLINED).toEqual({ from: ["PENDING"], actor: "host", implemented: false });
+    expect(REQUEST_TRANSITIONS.APPROVED).toEqual({ from: ["PENDING"], actor: "host", implemented: true });
+    expect(REQUEST_TRANSITIONS.DECLINED).toEqual({ from: ["PENDING"], actor: "host", implemented: true });
   });
 });
 
@@ -359,9 +358,9 @@ describe("changeRequestStatus / withdrawRequest", () => {
     expectHttpError(await catchError(withdrawRequest(USER, "r1", store)), 409, "INVALID_STATE");
   });
 
-  // TODO(#11): approving and declining belong to the host story and are not implemented yet.
+  // Approve and decline are the host's (#11); the requester is not the host and is refused.
   it.each(["APPROVED", "DECLINED"] as const)(
-    "answers 403 FORBIDDEN for %s and writes nothing (US-07 AC4)",
+    "answers 403 FORBIDDEN when the requester tries %s and writes nothing (US-07 AC4)",
     async (next) => {
       expectHttpError(await catchError(changeRequestStatus(USER, "r1", next, store)), 403, "FORBIDDEN");
       expect(transitionRequest).not.toHaveBeenCalled();

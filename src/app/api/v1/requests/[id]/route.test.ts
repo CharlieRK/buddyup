@@ -139,8 +139,8 @@ describe("PATCH /api/v1/requests/[id]", () => {
     expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
   });
 
-  // TODO(#11): approving and declining are the host's actions and arrive with that story.
-  it.each(["APPROVED", "DECLINED"])("answers 403 FORBIDDEN for status %s for now (US-07 AC4)", async (status) => {
+  // Approving and declining are the host's actions (#11); the signed-in requester is refused.
+  it.each(["APPROVED", "DECLINED"])("answers 403 FORBIDDEN when the requester sends status %s (US-07 AC4)", async (status) => {
     const response = await patch({ status });
     expect(response.status).toBe(403);
     expect((await response.json()).error.code).toBe("FORBIDDEN");
