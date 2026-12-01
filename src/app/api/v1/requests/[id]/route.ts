@@ -1,4 +1,5 @@
 import { HttpError } from "@/lib/api/http-error";
+import { readJsonBody } from "@/lib/api/read-json";
 import { errorResponse, ok, rateLimited } from "@/lib/api/responses";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { requireUser } from "@/lib/auth/session";
@@ -11,6 +12,9 @@ import {
 } from "@/lib/services/join-request-policy";
 import { changeRequestStatus } from "@/lib/services/join-requests";
 import { updateJoinRequestSchema } from "@/lib/validation/join-requests";
+
+// The only valid bodies are one short status string, e.g. {"status":"APPROVED"} (about 21 bytes).
+const STATUS_MAX_BODY_BYTES = 256;
 
 // One route for every status change; the service decides who may do what (requester withdraws,
 // host approves or declines). Throttling is layered: an aggregate per-user limit before the body
@@ -29,12 +33,7 @@ export async function PATCH(request: Request, context: RouteContext<"/api/v1/req
     const { id } = await context.params;
     if (!isValidResourceId(id)) throw new HttpError(404, "NOT_FOUND", "That request doesn't exist.");
 
-    let payload: unknown;
-    try {
-      payload = await request.json();
-    } catch {
-      throw new HttpError(400, "VALIDATION_ERROR", "Send the new status as JSON.");
-    }
+    const payload = await readJsonBody(request, { maxBytes: STATUS_MAX_BODY_BYTES, message: "Send the new status as JSON." });
     const input = updateJoinRequestSchema.parse(payload);
 
     const isDecision = input.status !== "WITHDRAWN";

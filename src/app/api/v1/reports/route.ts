@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/api/read-json";
 import { HttpError } from "@/lib/api/http-error";
 import { created, errorResponse, rateLimited } from "@/lib/api/responses";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
@@ -6,6 +7,9 @@ import { isJsonContentType, isValidResourceId } from "@/lib/services/join-reques
 import { REPORT_RATE_LIMIT } from "@/lib/services/report-policy";
 import { createReport } from "@/lib/services/reports";
 import { createReportSchema } from "@/lib/validation/reports";
+
+// 4 KB fits 500-character details plus a 64-character target id, all JSON-escaped (about 3.6 KB).
+const REPORT_MAX_BODY_BYTES = 4096;
 
 const NOT_FOUND = () => new HttpError(404, "NOT_FOUND", "That doesn't exist.");
 
@@ -20,12 +24,7 @@ export async function POST(request: Request) {
     if (!isJsonContentType(request)) {
       throw new HttpError(400, "VALIDATION_ERROR", "Send the report as JSON.");
     }
-    let payload: unknown;
-    try {
-      payload = await request.json();
-    } catch {
-      throw new HttpError(400, "VALIDATION_ERROR", "Send the report as JSON.");
-    }
+    const payload = await readJsonBody(request, { maxBytes: REPORT_MAX_BODY_BYTES, message: "Send the report as JSON." });
 
     // A malformed id gets the same 404 as a missing target, so ids can't be probed.
     if (
