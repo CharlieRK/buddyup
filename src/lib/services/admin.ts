@@ -161,13 +161,25 @@ export async function setUserStatus(
   const actor = assertAdmin(admin);
   const wanted = input.status;
 
-  return getAdminStore().transaction(async (tx) => {
+  const result = await getAdminStore().transaction<UserStatusDto | (UserStatusDto & { from: UserStatusDto["status"] })>(async (tx) => {
     if (userId === actor.id) throw forbidden("You can't change your own status.");
     const user = await tx.findUser(userId);
     if (!user) throw new HttpError(404, "NOT_FOUND", "That user doesn't exist.");
     if (user.role === "ADMIN") throw forbidden("You can't change another admin's status.");
     if (user.status === wanted) return { id: user.id, status: user.status };
     if (!(await tx.setUserStatus(user.id, user.status, wanted))) throw concurrentUpdate();
-    return { id: user.id, status: wanted };
+    return { id: user.id, status: wanted, from: user.status };
   }, READ_COMMITTED);
+
+  if ("from" in result) {
+    // Accountability (OWASP A09): who changed whom, ids only. Logged after the commit.
+    console.info("Admin changed user status", {
+      adminId: actor.id,
+      userId: result.id,
+      from: result.from,
+      to: result.status,
+    });
+    return { id: result.id, status: result.status };
+  }
+  return result;
 }
