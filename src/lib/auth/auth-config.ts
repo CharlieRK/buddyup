@@ -24,15 +24,13 @@ export function createAuthConfig({ secure }: { secure: boolean }): NextAuthConfi
     },
     callbacks: {
       jwt({ token, user }) {
-        if (user) {
-          token.id = user.id;
-          token.role = user.role;
-        }
+        // Only the id goes into the token. The role is NOT cached here: a token lives for 7 days, so
+        // a demoted admin would keep a stale role. getCurrentUser() reads the role from the database.
+        if (user) token.id = user.id;
         return token;
       },
       session({ session, token }) {
         if (typeof token.id === "string") session.user.id = token.id;
-        if (token.role === "USER" || token.role === "ADMIN") session.user.role = token.role;
         return session;
       },
     },
