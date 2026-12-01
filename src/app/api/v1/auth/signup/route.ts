@@ -1,5 +1,4 @@
 import { readJsonBody } from "@/lib/api/read-json";
-import { HttpError } from "@/lib/api/http-error";
 import { created, errorResponse, rateLimited } from "@/lib/api/responses";
 import { checkRateLimit, getClientIp } from "@/lib/auth/rate-limit";
 import { createUser } from "@/lib/services/users";
