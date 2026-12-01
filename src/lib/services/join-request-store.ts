@@ -73,6 +73,18 @@ export type TransactionOptions = {
 //    approval that fills the last spot, or another request by the same user forces a retry that
 //    sees the new state (INVALID_STATE, ACTIVITY_FULL or PENDING_LIMIT). Join/withdraw writes stay
 //    single conditional statements, so withdrawal remains ReadCommitted.
+//    THIS ONLY HOLDS IF EVERY OTHER WRITER IS SERIALIZABLE TOO: Postgres detects a conflict only
+//    between Serializable transactions. Every writer of Activity.status or Activity.capacity
+//    (cancel, edit, complete: #8/#9) and every approval (#11) must run Serializable with the same
+//    bounded retry, otherwise a ReadCommitted cancel or edit can commit next to an insert and leave
+//    a request on a cancelled activity or an approved count above capacity. Move the retry helper
+//    (runSerializable in join-requests.ts) to a shared module when #11 or the activity code needs it.
+//    Binding requirements: add `@@index([userId, status])` on JoinRequest in the migration (without
+//    it Postgres falls back to coarse predicate locks and raises spurious P2034 under load); set
+//    explicit `timeout` and `maxWait` in $transaction options and treat P2028 (closed or timed-out
+//    transaction) as a retryable 409/503; check the Neon pooler mode supports interactive
+//    transactions; add a REAL-database concurrency test (two parallel requests at 19 pending,
+//    request vs cancel, request vs approving the last spot): the fakes cannot prove atomicity.
 // 5. Reopening keeps the original createdAt (do not set it in reopenWithdrawnRequest).
 export type JoinRequestTx = {
   getActivityForJoin(activityId: string): Promise<ActivityForJoin | null>;
