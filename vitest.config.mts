@@ -12,6 +12,14 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["e2e/**", "node_modules/**"],
-    coverage: { provider: "v8", reporter: ["text", "html"] },
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html"],
+      // All application code counts, including files no test imports yet. Only tests, type
+      // declarations and the generated Prisma client are excluded.
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.d.ts", "src/generated/**"],
+      thresholds: { lines: 70 },
+    },
   },
 });

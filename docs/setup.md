@@ -50,6 +50,8 @@ Don't paste `.env` contents into Claude Code.
 ```bash
 npm run dev          # http://localhost:3000
 npm test && npx tsc --noEmit && npm run lint
+npm run typecheck    # what CI runs: next typegen + prisma generate + tsc --noEmit
+npm run test:coverage # same tests with the 70% line threshold CI enforces
 npm run test:e2e     # desktop and mobile web (Pixel 7 viewport)
 ```
 
