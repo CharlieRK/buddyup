@@ -58,9 +58,13 @@ describe("createAuthConfig", () => {
     expect(createAuthConfig({ secure: true })).not.toHaveProperty("secret");
   });
 
-  it("jwt callback copies id and role onto the token when signing in (US-01 AC5)", async () => {
+  // Contract change (#5 hardening): role used to be copied into the JWT and session at sign-in
+  // and stayed valid for 7 days, so a demoted admin kept a stale role in token.role. The role now
+  // lives only in the database and is read by getCurrentUser(); the token carries just the id.
+  it("jwt callback copies only the id onto the token when signing in, never the role (security)", async () => {
     const token = await callbacks().jwt({ token: { sub: "u1" }, user: { id: "u1", role: "ADMIN" } });
-    expect(token).toMatchObject({ id: "u1", role: "ADMIN" });
+    expect(token).toMatchObject({ id: "u1" });
+    expect(token).not.toHaveProperty("role");
   });
 
   it("jwt callback leaves the token unchanged without a user (US-01 AC5)", async () => {
@@ -68,11 +72,12 @@ describe("createAuthConfig", () => {
     expect(await callbacks().jwt({ token: { ...original } })).toEqual(original);
   });
 
-  it("session callback exposes id and role from the token (US-01 AC5)", async () => {
+  it("session callback exposes the id but no role, even if the token has one (security)", async () => {
     const session = (await callbacks().session({
       session: { user: { name: "Ada" } },
-      token: { id: "u1", role: "USER" },
+      token: { id: "u1", role: "ADMIN" },
     })) as { user: Record<string, unknown> };
-    expect(session.user).toMatchObject({ name: "Ada", id: "u1", role: "USER" });
+    expect(session.user).toMatchObject({ name: "Ada", id: "u1" });
+    expect(session.user).not.toHaveProperty("role");
   });
 });
