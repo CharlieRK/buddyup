@@ -199,6 +199,22 @@ export type JoinRequestStore = {
 //           throw error;
 //         }
 //       },
+//       // Host decisions (#11). updateMany is one UPDATE ... WHERE id AND status = 'OPEN'.
+//       markActivityFull: async (activityId) =>
+//         (await client.activity.updateMany({
+//           where: { id: activityId, status: "OPEN" },
+//           data: { status: "FULL" },
+//         })).count === 1,
+//       // Explicit select: never email or passwordHash.
+//       listPendingForActivity: async (activityId) =>
+//         client.joinRequest.findMany({
+//           where: { activityId, status: "PENDING" },
+//           orderBy: { createdAt: "asc" },
+//           select: {
+//             id: true, message: true, createdAt: true,
+//             user: { select: { id: true, name: true, major: true, gradYear: true, interests: true } },
+//           },
+//         }).then((rows) => rows.map(({ user, ...row }) => ({ ...row, requester: user }))),
 //       transitionRequest: async (requestId, from, to) => {
 //         try {
 //           return await client.joinRequest.update({

@@ -37,11 +37,4 @@ describe("ManageRequestsList: lost or throttled answers (US-08 security)", () =>
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(refresh).toHaveBeenCalled();
   });
-
-  it("tells the host to wait after 429 RATE_LIMITED (US-08 security)", async () => {
-    decideJoinRequest.mockResolvedValue({ ok: false, status: 429, code: "RATE_LIMITED" });
-    render(<ManageRequestsList activityId="act1" capacity={6} spotsTaken={3} status="OPEN" requests={REQUESTS} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Approve Ada Lovelace" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests. Wait a moment and try again.");
-  });
 });

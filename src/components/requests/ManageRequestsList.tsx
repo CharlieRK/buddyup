@@ -84,7 +84,10 @@ export function ManageRequestsList({ capacity, spotsTaken, status, requests }: M
       router.refresh();
       return;
     }
+    // The server may have committed even though the answer was lost or malformed: refresh so the
+    // list never stays stale (a retry is safe, it answers 409 INVALID_STATE).
     setFeedback({ kind: "error", text: "Something went wrong. Try again." });
+    router.refresh();
   }
 
   return (
