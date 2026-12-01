@@ -2,6 +2,7 @@ import { HttpError } from "@/lib/api/http-error";
 import {
   getJoinRequestStore,
   type ActivityForJoin,
+  type ActivityStatus,
   type JoinRequestRecord,
   type JoinRequestTx,
   type JoinRequestStore,
@@ -36,14 +37,13 @@ type Actor = { id: string };
 //   WITHDRAWN -> PENDING    the requester asks again; the old row is reopened because of the
 //                           unique (activityId, userId) constraint, after state and capacity are
 //                           checked again
-//   PENDING   -> APPROVED   the host approves                           (issue #11, not yet)
-//   PENDING   -> DECLINED   the host declines; DECLINED is final, asking again is a duplicate
+//   PENDING   -> APPROVED   the host approves (Serializable; flips the activity to FULL at capacity)
+//   PENDING   -> DECLINED   the host declines (single compare-and-set); DECLINED is final, asking again is a duplicate
 //   APPROVED  -> (none)     leaving an activity is a separate story; it cannot be withdrawn here
-// T7 flips `implemented` and adds the capacity recheck; the authorization below stays shared.
 export const REQUEST_TRANSITIONS = {
   WITHDRAWN: { from: ["PENDING"], actor: "requester", implemented: true },
-  APPROVED: { from: ["PENDING"], actor: "host", implemented: false },
-  DECLINED: { from: ["PENDING"], actor: "host", implemented: false },
+  APPROVED: { from: ["PENDING"], actor: "host", implemented: true },
+  DECLINED: { from: ["PENDING"], actor: "host", implemented: true },
 } as const satisfies Record<
   string,
   { from: readonly RequestStatus[]; actor: "requester" | "host"; implemented: boolean }
@@ -160,37 +160,157 @@ export async function requestToJoin(
   }
 }
 
+export type ActivityCapacityDto = {
+  id: string;
+  capacity: number;
+  // Host plus approved requests, AFTER the change. Clients show these server numbers, never their
+  // own arithmetic, so a stale page cannot display a wrong capacity.
+  spotsTaken: number;
+  status: ActivityStatus;
+};
+
+export type DecisionDto = JoinRequestDto & { activity: ActivityCapacityDto };
+
+function forbidden(): HttpError {
+  return new HttpError(403, "FORBIDDEN", "You can't change this request.");
+}
+
+function invalidState(): HttpError {
+  return new HttpError(409, "INVALID_STATE", "This request can't be changed anymore.");
+}
+
 // The single place where a request changes status. Authorization comes before the state check, so
 // someone who may not touch the request learns nothing about its state.
+export function changeRequestStatus(
+  user: Actor,
+  requestId: string,
+  nextStatus: "WITHDRAWN",
+  store?: JoinRequestStore,
+): Promise<JoinRequestDto>;
+export function changeRequestStatus(
+  user: Actor,
+  requestId: string,
+  nextStatus: "APPROVED" | "DECLINED",
+  store?: JoinRequestStore,
+): Promise<DecisionDto>;
+export function changeRequestStatus(
+  user: Actor,
+  requestId: string,
+  nextStatus: NextStatus,
+  store?: JoinRequestStore,
+): Promise<JoinRequestDto | DecisionDto>;
 export async function changeRequestStatus(
   user: Actor,
   requestId: string,
   nextStatus: NextStatus,
   store: JoinRequestStore = getJoinRequestStore(),
-): Promise<JoinRequestDto> {
-  const rule = REQUEST_TRANSITIONS[nextStatus];
-
+): Promise<JoinRequestDto | DecisionDto> {
+  if (nextStatus === "APPROVED") {
+    return runSerializable(store, (tx) => approve(tx, user, requestId));
+  }
   return store.transaction(async (tx) => {
     const request = await tx.findRequestWithActivity(requestId);
     if (!request) throw new HttpError(404, "NOT_FOUND", "That request doesn't exist.");
 
-    // TODO(#11): the host's APPROVED / DECLINED transitions.
-    if (!rule.implemented) {
-      throw new HttpError(403, "FORBIDDEN", "This action isn't available yet.");
-    }
-
+    const rule = REQUEST_TRANSITIONS[nextStatus];
     const allowed = rule.actor === "requester" ? request.userId === user.id : request.activity.hostId === user.id;
-    if (!allowed) throw new HttpError(403, "FORBIDDEN", "You can't change this request.");
+    if (!allowed) throw forbidden();
 
     const from = request.status;
-    if (!(rule.from as readonly RequestStatus[]).includes(from)) {
-      throw new HttpError(409, "INVALID_STATE", "This request can't be changed anymore.");
-    }
+    if (!(rule.from as readonly RequestStatus[]).includes(from)) throw invalidState();
 
     // Compare-and-set: succeeds only if the row still has the status we just read.
     const updated = await tx.transitionRequest(requestId, from, nextStatus);
-    if (!updated) throw new HttpError(409, "INVALID_STATE", "This request can't be changed anymore.");
-    return toDto(updated);
+    if (!updated) throw invalidState();
+    if (nextStatus === "WITHDRAWN") return toDto(updated);
+
+    // Decline: report the activity's capacity as it is now (unchanged by a decline).
+    const activity = await tx.getActivityForJoin(request.activity.id);
+    if (!activity) throw new HttpError(404, "NOT_FOUND", "That activity doesn't exist.");
+    return { ...toDto(updated), activity: capacityOf(activity, 0) };
+  }, READ_COMMITTED);
+}
+
+function capacityOf(activity: ActivityForJoin, added: number, status = activity.status): ActivityCapacityDto {
+  return { id: activity.id, capacity: activity.capacity, spotsTaken: 1 + activity.approvedCount + added, status };
+}
+
+// Runs inside a Serializable transaction (runSerializable). Everything that can fail throws, so the
+// database rolls the whole approval back; nothing here is committed half-way.
+async function approve(tx: JoinRequestTx, user: Actor, requestId: string): Promise<DecisionDto> {
+  const request = await tx.findRequestWithActivity(requestId);
+  if (!request) throw new HttpError(404, "NOT_FOUND", "That request doesn't exist.");
+  if (request.activity.hostId !== user.id) throw forbidden();
+  if (request.status !== "PENDING") throw invalidState();
+
+  // Re-read inside this transaction: the capacity decision must see the same snapshot as the write.
+  const activity = await tx.getActivityForJoin(request.activity.id);
+  if (!activity) throw new HttpError(404, "NOT_FOUND", "That activity doesn't exist.");
+  if (isClosed(activity)) throw invalidState();
+  if (isFull(activity)) throw new HttpError(409, "ACTIVITY_FULL", "This activity is full.");
+
+  const updated = await tx.transitionRequest(requestId, "PENDING", "APPROVED");
+  if (!updated) throw invalidState();
+
+  const result = capacityOf(activity, 1);
+  if (result.spotsTaken >= activity.capacity) {
+    // A false answer means the activity changed under us (e.g. cancelled): refuse and roll back.
+    if (!(await tx.markActivityFull(activity.id))) throw invalidState();
+    result.status = "FULL";
+  }
+  return { ...toDto(updated), activity: result };
+}
+
+export type HostRequestDto = {
+  id: string;
+  message: string | null;
+  createdAt: string;
+  requester: { id: string; name: string; major: string | null; gradYear: number | null; interests: string[] };
+};
+
+export type HostRequestsView = {
+  activity: { id: string; title: string; capacity: number; status: ActivityStatus; spotsTaken: number; spotsLeft: number };
+  requests: HostRequestDto[];
+};
+
+// Pending requests for the host of one activity. The mapping is explicit so a store that returns
+// extra columns (email, passwordHash) can never leak them.
+export async function listRequestsForHost(
+  user: Actor,
+  activityId: string,
+  store: JoinRequestStore = getJoinRequestStore(),
+): Promise<HostRequestsView> {
+  return store.transaction(async (tx) => {
+    const activity = await tx.getActivityForJoin(activityId);
+    if (!activity) throw new HttpError(404, "NOT_FOUND", "That activity doesn't exist.");
+    if (activity.hostId !== user.id) throw new HttpError(403, "FORBIDDEN", "Only the host can manage requests.");
+
+    const items = await tx.listPendingForActivity(activity.id);
+    const spotsTaken = 1 + activity.approvedCount;
+    return {
+      activity: {
+        id: activity.id,
+        title: activity.title,
+        capacity: activity.capacity,
+        status: activity.status,
+        spotsTaken,
+        spotsLeft: Math.max(0, activity.capacity - spotsTaken),
+      },
+      requests: [...items]
+        .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
+        .map((item) => ({
+          id: item.id,
+          message: item.message,
+          createdAt: item.createdAt.toISOString(),
+          requester: {
+            id: item.requester.id,
+            name: item.requester.name,
+            major: item.requester.major,
+            gradYear: item.requester.gradYear,
+            interests: [...item.requester.interests],
+          },
+        })),
+    };
   }, READ_COMMITTED);
 }
 

@@ -1,7 +1,7 @@
 // Browser helpers for the join and withdraw endpoints. They never throw: every failure comes back
 // as { ok: false } so the buttons can show a message.
 export type RequestResult =
-  | { ok: true; request: { id: string; status: string } }
+  | { ok: true; request: { id: string; status: string }; activity?: unknown }
   | { ok: false; status: number; code: string };
 
 async function send(url: string, method: "POST" | "PATCH", body: unknown): Promise<RequestResult> {
@@ -37,7 +37,11 @@ async function send(url: string, method: "POST" | "PATCH", body: unknown): Promi
       "status" in data &&
       typeof data.status === "string"
     ) {
-      return { ok: true, request: { id: data.id, status: data.status } };
+      return {
+        ok: true,
+        request: { id: data.id, status: data.status },
+        activity: "activity" in data ? data.activity : undefined,
+      };
     }
     return { ok: false, status: response.status, code: "UNKNOWN" };
   } catch {
@@ -56,4 +60,37 @@ export function sendJoinRequest(activityId: string, message?: string): Promise<R
 
 export function withdrawJoinRequest(requestId: string): Promise<RequestResult> {
   return send(`/api/v1/requests/${encodeURIComponent(requestId)}`, "PATCH", { status: "WITHDRAWN" });
+}
+
+export type DecisionResult =
+  | {
+      ok: true;
+      request: { id: string; status: string };
+      activity: { id: string; capacity: number; spotsTaken: number; status: string };
+    }
+  | { ok: false; status: number; code: string };
+
+// Host approve / decline. The capacity comes from the server's answer, never from local arithmetic.
+export async function decideJoinRequest(
+  requestId: string,
+  status: "APPROVED" | "DECLINED",
+): Promise<DecisionResult> {
+  const result = await send(`/api/v1/requests/${encodeURIComponent(requestId)}`, "PATCH", { status });
+  if (!result.ok) return result;
+  const activity = result.activity;
+  if (
+    typeof activity === "object" &&
+    activity !== null &&
+    "id" in activity && typeof activity.id === "string" &&
+    "capacity" in activity && typeof activity.capacity === "number" &&
+    "spotsTaken" in activity && typeof activity.spotsTaken === "number" &&
+    "status" in activity && typeof activity.status === "string"
+  ) {
+    return {
+      ok: true,
+      request: result.request,
+      activity: { id: activity.id, capacity: activity.capacity, spotsTaken: activity.spotsTaken, status: activity.status },
+    };
+  }
+  return { ok: false, status: 200, code: "UNKNOWN" };
 }

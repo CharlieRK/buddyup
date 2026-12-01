@@ -81,6 +81,12 @@ function createFake(seed: JoinRequestRecord[] = []): Fake {
       rows.set(requestId, updated);
       return { ...updated };
     },
+    async markActivityFull() {
+      return false;
+    },
+    async listPendingForActivity() {
+      return [];
+    },
     async countPendingRequests(userId) {
       await tick();
       return [...rows.values()].filter((row) => row.userId === userId && row.status === "PENDING").length;

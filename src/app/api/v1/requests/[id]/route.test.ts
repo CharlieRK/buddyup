@@ -29,6 +29,8 @@ const tx: JoinRequestTx = {
   reopenWithdrawnRequest,
   transitionRequest,
   countPendingRequests,
+  markActivityFull: async () => false, // not used by join/withdraw tests (#11 has its own)
+  listPendingForActivity: async () => [],
 };
 const store: JoinRequestStore = {
   transaction: (fn) => fn(tx),

@@ -58,6 +58,12 @@ function createFake(rows: JoinRequestRecord[], activities: ActivityForJoin[], mo
         async findRequestWithActivity() {
           return null;
         },
+        async markActivityFull() {
+          return false;
+        },
+        async listPendingForActivity() {
+          return [];
+        },
         async countPendingRequests(userId) {
           await tick();
           readCount = true;

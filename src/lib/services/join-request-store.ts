@@ -40,6 +40,20 @@ export type MyActivityItem = {
   };
 };
 
+// What the host sees about a requester: a profile summary only. Never email or password hash.
+export type HostRequestItem = {
+  id: string;
+  message: string | null;
+  createdAt: Date;
+  requester: {
+    id: string;
+    name: string;
+    major: string | null;
+    gradYear: number | null;
+    interests: string[];
+  };
+};
+
 export type TransactionOptions = {
   isolation: "ReadCommitted" | "RepeatableRead" | "Serializable";
 };
@@ -85,6 +99,14 @@ export type TransactionOptions = {
 //    transaction) as a retryable 409/503; check the Neon pooler mode supports interactive
 //    transactions; add a REAL-database concurrency test (two parallel requests at 19 pending,
 //    request vs cancel, request vs approving the last spot): the fakes cannot prove atomicity.
+// 6. Host decisions (#11): APPROVE runs Serializable with the bounded P2034 retry (see 3), re-reads
+//    the activity inside the transaction, moves the request PENDING -> APPROVED with
+//    transitionRequest, and when the activity is then at capacity calls markActivityFull in the
+//    SAME transaction. If markActivityFull returns false or throws, the callback throws and the
+//    database rolls the approval back; a P2034 from it retries the whole transaction. DECLINE is a
+//    single compare-and-set and stays ReadCommitted. These guarantees are real only on Postgres:
+//    the fakes in the tests emulate rollback but cannot prove isolation (needs the real-database
+//    test listed in 4).
 // 5. Reopening keeps the original createdAt (do not set it in reopenWithdrawnRequest).
 export type JoinRequestTx = {
   getActivityForJoin(activityId: string): Promise<ActivityForJoin | null>;
@@ -106,6 +128,13 @@ export type JoinRequestTx = {
     from: RequestStatus,
     to: RequestStatus,
   ): Promise<JoinRequestRecord | null>;
+  // UPDATE activity SET status = 'FULL' WHERE id = ? AND status = 'OPEN'; false if no row matched
+  // (cancelled, completed or already full). Approval calls it inside the approving transaction and
+  // throws when it returns false, so a half-finished approval is rolled back, never committed.
+  markActivityFull(activityId: string): Promise<boolean>;
+  // PENDING requests of one activity, oldest first, with the requester's profile summary. The
+  // binding must select only the fields of HostRequestItem (never email or passwordHash).
+  listPendingForActivity(activityId: string): Promise<HostRequestItem[]>;
 };
 
 export type JoinRequestStore = {
