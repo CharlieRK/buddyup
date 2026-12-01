@@ -64,6 +64,16 @@ export type TransactionOptions = {
 //    failure (Prisma error P2034), answering 409 or 503 after the last attempt, and must flip the
 //    activity to FULL in the same transaction. (A row lock on the activity would also work but
 //    needs raw SQL, which this project does not allow.)
+// 4. Creating or reopening a request (hardening of #10) ALSO runs Serializable with the same
+//    bounded retry on P2034 (MAX_SERIALIZATION_ATTEMPTS, then 409 CONCURRENT_UPDATE). It reads the
+//    activity (status, capacity, approved count) and the user's pending count and then writes, so
+//    under ReadCommitted two simultaneous requests could both take the 20th slot, and a request
+//    could be created for an activity that was cancelled a moment earlier. Serializable makes the
+//    activity read, the pending count and the write one decision: a concurrent cancellation, an
+//    approval that fills the last spot, or another request by the same user forces a retry that
+//    sees the new state (INVALID_STATE, ACTIVITY_FULL or PENDING_LIMIT). Join/withdraw writes stay
+//    single conditional statements, so withdrawal remains ReadCommitted.
+// 5. Reopening keeps the original createdAt (do not set it in reopenWithdrawnRequest).
 export type JoinRequestTx = {
   getActivityForJoin(activityId: string): Promise<ActivityForJoin | null>;
   findRequest(activityId: string, userId: string): Promise<JoinRequestRecord | null>;
@@ -73,7 +83,10 @@ export type JoinRequestTx = {
     userId: string;
     message: string | null;
   }): Promise<JoinRequestRecord>;
-  // Only a WITHDRAWN row is reopened (back to PENDING); null if nothing was updated.
+  // Number of this user's PENDING requests. Read inside the same Serializable transaction as the
+  // insert or reopen that it guards.
+  countPendingRequests(userId: string): Promise<number>;
+  // Only a WITHDRAWN row is reopened ; null if nothing was updated.
   reopenWithdrawnRequest(requestId: string, message: string | null): Promise<JoinRequestRecord | null>;
   // UPDATE ... WHERE id = requestId AND status = from; null if nothing was updated.
   transitionRequest(
@@ -129,6 +142,8 @@ export type JoinRequestStore = {
 //           where: { id: requestId },
 //           include: { activity: { select: { id: true, hostId: true, status: true } } },
 //         }),
+//       countPendingRequests: (userId) =>
+//         client.joinRequest.count({ where: { userId, status: "PENDING" } }),
 //       createRequest: (data) => client.joinRequest.create({ data }), // P2002 propagates
 //       // update() with a non-unique filter is a single atomic UPDATE ... WHERE id AND status;
 //       // when no row matches Prisma throws P2025, which means "someone else changed it first".
@@ -160,6 +175,8 @@ export type JoinRequestStore = {
 //   const store: JoinRequestStore = {
 //     transaction: (fn, options) =>
 //       db.$transaction((client) => fn(makeTx(client)), { isolationLevel: options.isolation }),
+//       // isolationLevel values are "ReadCommitted" | "RepeatableRead" | "Serializable" (Prisma enum
+//       // Prisma.TransactionIsolationLevel); a serialization failure surfaces as error code P2034.
 //     listForUser: async (userId) => {
 //       const rows = await db.joinRequest.findMany({
 //         where: { userId, status: { in: ["PENDING", "APPROVED"] } },

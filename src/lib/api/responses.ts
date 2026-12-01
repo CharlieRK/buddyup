@@ -26,7 +26,16 @@ export function errorResponse(error: unknown): Response {
     });
   }
   // Details stay in the server log; the client only gets a generic message.
-  console.error("Unhandled API error", error);
+  // Only the error name and code are logged: messages, stacks and Prisma `meta` can contain query
+  // arguments (a participant's message, emails, ids) or connection strings.
+  const code =
+    typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+      ? error.code
+      : undefined;
+  console.error("Unhandled API error", {
+    errorName: error instanceof Error ? error.name : "NonError",
+    code,
+  });
   return Response.json(errorBody("INTERNAL_ERROR", "Something went wrong. Try again."), {
     status: 500,
   });

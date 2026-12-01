@@ -3,10 +3,12 @@ import {
   getJoinRequestStore,
   type ActivityForJoin,
   type JoinRequestRecord,
+  type JoinRequestTx,
   type JoinRequestStore,
   type MyActivityItem,
   type RequestStatus,
 } from "@/lib/services/join-request-store";
+import { MAX_PENDING_REQUESTS, MAX_SERIALIZATION_ATTEMPTS } from "@/lib/services/join-request-policy";
 import type { CreateJoinRequestInput } from "@/lib/validation/join-requests";
 
 export type JoinRequestDto = {
@@ -50,6 +52,29 @@ export const REQUEST_TRANSITIONS = {
 type NextStatus = keyof typeof REQUEST_TRANSITIONS;
 
 const READ_COMMITTED = { isolation: "ReadCommitted" } as const;
+const SERIALIZABLE = { isolation: "Serializable" } as const;
+
+function isSerializationFailure(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
+}
+
+// Runs a Serializable transaction, retrying a bounded number of times when Postgres reports a
+// serialization conflict (P2034). Each attempt re-reads everything, so it sees the winner's state.
+async function runSerializable<T>(
+  store: JoinRequestStore,
+  fn: (tx: JoinRequestTx) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await store.transaction(fn, SERIALIZABLE);
+    } catch (error) {
+      if (!isSerializationFailure(error)) throw error;
+      if (attempt >= MAX_SERIALIZATION_ATTEMPTS) {
+        throw new HttpError(409, "CONCURRENT_UPDATE", "Too many people are joining at once. Try again.");
+      }
+    }
+  }
+}
 
 function toDto(record: JoinRequestRecord): JoinRequestDto {
   return {
@@ -95,7 +120,7 @@ export async function requestToJoin(
   const message = normalizeMessage(input.message);
 
   try {
-    return await store.transaction(async (tx) => {
+    return await runSerializable(store, async (tx: JoinRequestTx) => {
       const activity = await tx.getActivityForJoin(activityId);
       if (!activity) throw new HttpError(404, "NOT_FOUND", "That activity doesn't exist.");
       if (activity.hostId === user.id) {
@@ -110,6 +135,16 @@ export async function requestToJoin(
       if (isClosed(activity)) throw new HttpError(409, "INVALID_STATE", "This activity is closed.");
       if (isFull(activity)) throw new HttpError(409, "ACTIVITY_FULL", "This activity is full.");
 
+      // Counted in the same Serializable transaction as the write below, so two simultaneous
+      // requests cannot both take the last slot.
+      if ((await tx.countPendingRequests(user.id)) >= MAX_PENDING_REQUESTS) {
+        throw new HttpError(
+          409,
+          "PENDING_LIMIT",
+          `You have ${MAX_PENDING_REQUESTS} pending requests. Withdraw one before asking to join another.`,
+        );
+      }
+
       if (existing) {
         const reopened = await tx.reopenWithdrawnRequest(existing.id, message);
         // Null means another call changed the row first.
@@ -117,7 +152,7 @@ export async function requestToJoin(
         return toDto(reopened);
       }
       return toDto(await tx.createRequest({ activityId: activity.id, userId: user.id, message }));
-    }, READ_COMMITTED);
+    });
   } catch (error) {
     // Two simultaneous requests can both pass the check above; the unique index decides.
     if (isUniqueConstraintError(error)) throw duplicateRequest();

@@ -73,6 +73,15 @@ export function JoinRequestButton({
         setError("This activity is closed.");
         setView("closed");
         break;
+      case "PENDING_LIMIT":
+        setError("You have 20 pending requests. Withdraw one before asking to join another.");
+        break;
+      case "RATE_LIMITED":
+        setError("You're sending requests too fast. Wait a moment and try again.");
+        break;
+      case "CONCURRENT_UPDATE":
+        setError("Too many people are joining at once. Try again.");
+        break;
       case "FORBIDDEN":
         setError("You can't request to join your own activity.");
         break;

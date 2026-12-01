@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@/lib/api/http-error";
+import { resetRateLimits } from "@/lib/auth/rate-limit";
 import type { CurrentUser } from "@/lib/auth/session";
 import type {
   ActivityForJoin,
@@ -58,6 +59,8 @@ function post(payload: unknown, raw?: string) {
 }
 
 beforeEach(() => {
+  // The routes now rate limit per user in memory; start every test with empty counters.
+  resetRateLimits();
   for (const mock of [
     requireUser,
     getActivityForJoin,

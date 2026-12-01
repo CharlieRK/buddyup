@@ -27,8 +27,11 @@ export async function MyActivitiesContent({ searchParams }: Props) {
   let lists: { joined: MyActivityItem[]; requested: MyActivityItem[] };
   try {
     lists = await listMyRequests(user);
-  } catch {
-    // Never show the underlying error (it can contain connection details).
+  } catch (error) {
+    // Never show the underlying error (it can contain connection details), and log only its name.
+    console.error("Loading My activities failed", {
+      errorName: error instanceof Error ? error.name : "NonError",
+    });
     return (
       <p role="alert" className="font-bold text-danger">
         We couldn&apos;t load your activities. Try again.
