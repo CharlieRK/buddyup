@@ -54,7 +54,9 @@ test.describe("log in (US-02)", () => {
     await page.getByLabel("School email").fill("nobody@northeastern.edu");
     await page.getByLabel("Password").fill("not the password");
     await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page.getByRole("alert")).toContainText("Email or password is incorrect.");
+    await expect(page.locator("form").getByRole("alert")).toContainText(
+      "Email or password is incorrect.",
+    );
   });
 
   test("signs up, logs out, logs in and reaches a protected page (US-02 AC1, AC3)", async ({

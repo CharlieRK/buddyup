@@ -16,7 +16,10 @@ test.describe("sign-up (US-01)", () => {
     await page.getByLabel("Password").fill("correct horse battery");
     await page.getByRole("button", { name: "Create account" }).click();
 
-    await expect(page.getByRole("alert")).toContainText("Use your @northeastern.edu email address.");
+    // Scoped to the form: Next also renders a hidden role="alert" route announcer.
+    await expect(page.locator("form").getByRole("alert")).toContainText(
+      "Use your @northeastern.edu email address.",
+    );
     await expect(page).toHaveURL(/\/signup$/);
   });
 
@@ -54,6 +57,8 @@ test.describe("sign-up (US-01)", () => {
       if (attempt === 1) await expect(page).toHaveURL(/\/profile$/);
     }
 
-    await expect(page.getByRole("alert")).toContainText("An account with this email already exists.");
+    await expect(page.locator("form").getByRole("alert")).toContainText(
+      "An account with this email already exists.",
+    );
   });
 });
