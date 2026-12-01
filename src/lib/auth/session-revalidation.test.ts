@@ -67,7 +67,11 @@ describe("getCurrentUser (database is the source of truth)", () => {
   });
 
   it("returns null and skips the database when the session has no user id (US-02 AC4)", async () => {
-    auth.mockResolvedValue(sessionFor("USER", undefined));
+    // Built by hand: sessionFor(role, undefined) would fall back to its default id "u1".
+    auth.mockResolvedValue({
+      user: { name: "Claimed", email: "claimed@northeastern.edu", role: "USER" },
+      expires: "2099-01-01",
+    });
     expect(await getCurrentUser()).toBeNull();
     expect(findById).not.toHaveBeenCalled();
   });
