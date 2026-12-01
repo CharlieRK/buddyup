@@ -51,14 +51,19 @@ export type TransactionOptions = {
 //    must let the unique violation surface as an error with code "P2002"; the service maps it to
 //    409 DUPLICATE_REQUEST. The read in findRequest is only a friendly early answer.
 // 2. Status changes are compare-and-set. reopenWithdrawnRequest and transitionRequest are single
-//    `UPDATE ... WHERE id = ? AND status = <expected>` statements (Prisma updateMany) and return
-//    null when no row matched, which means someone else changed it first. Never "read, check,
+//    `UPDATE ... WHERE id = ? AND status = <expected>` statements (Prisma update with a status filter,
+//    or updateMany) and return null when no row matched, which means someone else changed it first. Never "read, check,
 //    then update by id only".
 // 3. Isolation: these join/withdraw paths are safe under the Postgres default ReadCommitted
 //    because every write is one conditional statement or one unique insert. APPROVING a request
-//    (issue #11) reads a count and then writes, so it must run with "Serializable" and retry on
-//    the serialization failure (Prisma error P2034), or guard the write with a conditional
-//    update, and must recheck capacity inside that same transaction.
+//    (issue #11) is different: it reads a count across rows (approved requests) and then writes
+//    one row. A conditional update on the request row does NOT protect that count: two approvals
+//    of two different requests both pass `WHERE id = ? AND status = PENDING`, both read the same
+//    approvedCount under ReadCommitted, and the activity ends up over capacity. Approval must run
+//    with isolation "Serializable" and retry a bounded number of times on the serialization
+//    failure (Prisma error P2034), answering 409 or 503 after the last attempt, and must flip the
+//    activity to FULL in the same transaction. (A row lock on the activity would also work but
+//    needs raw SQL, which this project does not allow.)
 export type JoinRequestTx = {
   getActivityForJoin(activityId: string): Promise<ActivityForJoin | null>;
   findRequest(activityId: string, userId: string): Promise<JoinRequestRecord | null>;
@@ -98,6 +103,10 @@ export type JoinRequestStore = {
 //     _count: { select: { joinRequests: { where: { status: "APPROVED" as const } } } },
 //   };
 //
+//   function isRecordNotFound(error: unknown): boolean {
+//     return typeof error === "object" && error !== null && "code" in error && error.code === "P2025";
+//   }
+//
 //   function makeTx(client: Prisma.TransactionClient): JoinRequestTx {
 //     return {
 //       getActivityForJoin: async (activityId) => {
@@ -121,23 +130,29 @@ export type JoinRequestStore = {
 //           include: { activity: { select: { id: true, hostId: true, status: true } } },
 //         }),
 //       createRequest: (data) => client.joinRequest.create({ data }), // P2002 propagates
+//       // update() with a non-unique filter is a single atomic UPDATE ... WHERE id AND status;
+//       // when no row matches Prisma throws P2025, which means "someone else changed it first".
 //       reopenWithdrawnRequest: async (requestId, message) => {
-//         const result = await client.joinRequest.updateMany({
-//           where: { id: requestId, status: "WITHDRAWN" },
-//           data: { status: "PENDING", message, createdAt: new Date() },
-//         });
-//         return result.count === 0
-//           ? null
-//           : client.joinRequest.findUnique({ where: { id: requestId } });
+//         try {
+//           return await client.joinRequest.update({
+//             where: { id: requestId, status: "WITHDRAWN" },
+//             data: { status: "PENDING", message, createdAt: new Date() },
+//           });
+//         } catch (error) {
+//           if (isRecordNotFound(error)) return null;
+//           throw error;
+//         }
 //       },
 //       transitionRequest: async (requestId, from, to) => {
-//         const result = await client.joinRequest.updateMany({
-//           where: { id: requestId, status: from },
-//           data: { status: to },
-//         });
-//         return result.count === 0
-//           ? null
-//           : client.joinRequest.findUnique({ where: { id: requestId } });
+//         try {
+//           return await client.joinRequest.update({
+//             where: { id: requestId, status: from },
+//             data: { status: to },
+//           });
+//         } catch (error) {
+//           if (isRecordNotFound(error)) return null;
+//           throw error;
+//         }
 //       },
 //     };
 //   }
