@@ -121,6 +121,24 @@ describe("updateProfileSchemaFor: hardening (security)", () => {
     }
   });
 
+  it("rejects bidi overrides, zero-width, BOM and C1 control characters used for spoofing", () => {
+    for (const input of [
+      { name: "Ada\u202Eecalevol" },
+      { name: "Ad\u200Ba" },
+      { major: "\uFEFFMath" },
+      { interests: ["Chess\u2066"] },
+      { name: "Ada\u0085" },
+    ]) {
+      issuesFor(input);
+    }
+  });
+
+  it("normalizes compatibility forms before deduplicating interests (NFKC)", () => {
+    // Fullwidth "Ｃｈｅｓｓ" is the same tag as "Chess" once normalized.
+    expect(schema.parse({ interests: ["Chess", "\uFF23\uFF48\uFF45\uFF53\uFF53"] })).toEqual({ interests: ["Chess"] });
+    expect(schema.parse({ name: "\uFF21da" })).toEqual({ name: "Ada" });
+  });
+
   it("rejects unknown keys such as email, role, status, id and passwordHash", () => {
     for (const key of ["email", "role", "status", "id", "passwordHash"]) {
       issuesFor({ name: "Ada", [key]: "x" });
