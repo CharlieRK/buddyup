@@ -17,7 +17,7 @@ limitation** (known weakness, acceptable only for the course demo, must be fixed
 | 1 | Gitleaks secret scan | `ci.yml` job `gitleaks`, config `.gitleaks.toml` | every PR, push to `main` | any finding (built-in rules + the synthetic canary rule), full history checkout | the check is required in the `main` ruleset |
 | 2 | `npm audit --audit-level=high` | `ci.yml` job `npm-audit` | every PR, push to `main` | any **high** or **critical** advisory in the lockfile (dev and transitive included; no suppressions) | the check is required |
 | 3 | CodeQL SAST (`javascript-typescript`, `security-extended`) | `.github/workflows/codeql.yml` job `codeql (javascript-typescript)` | every PR, push to `main`, weekly | the analysis itself fails (it does **not** fail on alerts) | the ruleset requires code scanning results (below) |
-| 4 | `security-reviewer` sub-agent | `.claude/agents/security-reviewer.md` | every PR, run by a person | n/a (not a CI job) | **manual gate**: not enforced by GitHub; the reviewer checks that the comment exists and its high findings are fixed |
+| 4 | `security-reviewer` sub-agent | `.claude/agents/security-reviewer.md` | every PR, run by a person | n/a (not a CI job) | **manual gate**: not enforced by GitHub; the reviewer checks that the comment exists and its high findings are fixed. Open high/critical items from sections 3-4 are always repeated in its output ("Known unresolved high/critical"): documenting a finding does not resolve it |
 | 5 | GitHub secret scanning + push protection | repository settings | every push | push protection rejects a push with a detected secret | always, once enabled |
 
 Gate 2 is red today: see section 4. It is meant to stay red until the dependencies are fixed; it is
@@ -51,6 +51,10 @@ the prefix `BUDDYUP_SYNTHETIC_CANARY_` followed by 32 upper-case hex characters.
 real credential format. Demonstrate it only in an isolated temporary repository, never in this one:
 generate a value at run time, commit it in the temp repo, run `gitleaks git --config .gitleaks.toml`
 (expect exit 1), and run it on a clean commit (expect exit 0). No canary value is ever committed here.
+Done on 2026-12-01 with the checksum-verified Gitleaks 8.30.1 binary: clean repo exit 0, canary-only
+repo exit 1 (`buddyup-synthetic-canary`, value redacted), BuddyUp history (this branch and all local
+refs) exit 0 with no findings. `gitleaks-action` passes `--redact`, so findings in CI logs and the
+uploaded SARIF are redacted too.
 
 ### 1.4 Supply chain of the workflows
 

@@ -7,7 +7,8 @@ Commits on `chore/19-security-gates` (parent `f74d8b5`), nothing pushed:
 |---|---|
 | `6ab575f` | `ci(security): add Gitleaks, npm audit, and CodeQL gates (#19)`: `ci.yml` jobs `gitleaks`, `npm-audit`; new `codeql.yml`; `.gitleaks.toml` |
 | `47adbf9` | `docs(security): add OWASP Top 10 review (#19)`: `docs/security.md`; `security-reviewer.md` points at it |
-| this commit | `docs(p3): add T11 notes (#19)`; its SHA is `git log -1 chore/19-security-gates` (a commit can't contain its own SHA) |
+| `613cec0` | `docs(p3): add T11 notes (#19)` |
+| this commit | `chore(security): record real Gitleaks scan and keep known high findings in reviews (#19)`: notes, `security.md` gate 4 + 1.3, agent rule fix, `npm-audit` job permissions. Its SHA is `git log -1 chore/19-security-gates` (a commit can't contain its own SHA) |
 
 No app code, `package.json`, lockfile, `node_modules`, Haoran-owned files or handoff docs changed.
 
@@ -19,12 +20,13 @@ No app code, `package.json`, lockfile, `node_modules`, Haoran-owned files or han
 | `npx tsc --noEmit` | 0 | clean |
 | `npm run lint` | 0 | 0 errors, 1 old warning (`join-requests.host-decisions.test.ts:84`, not touched) |
 | `npm audit --audit-level=high` | **1** | expected: 1 critical + 3 high are real (see below). The gate stays blocking |
-| Gitleaks CLI | not run | not installed, no Docker; see "Gitleaks demo" |
+| Gitleaks 8.30.1 (checksum-verified temp binary) | 0 / 1 / 0 / 0 | clean / canary / BuddyUp HEAD / all refs, see "Real Gitleaks run" |
+| `actionlint` after the follow-up | 0 | clean |
 | GitHub Actions | not run | no push (by instruction) |
 
 Evidence (`~/buddyup/docs/p3/evidence/`): `t11-01-action-pins.txt`, `t11-02-actionlint.txt`,
 `t11-03-npm-audit.txt`, `t11-04-next-build-notice-source.txt`, `t11-05-gitleaks-canary-regex-check.txt`,
-`t11-06-verification.txt`. No screenshots yet (they need CI runs).
+`t11-06-verification.txt`, `t11-07-gitleaks-real-scan.txt`. No screenshots yet (they need CI runs).
 
 ### Action pins (verified with `git ls-remote` on the official repos + GitHub commits API, all signature-verified)
 `actions/checkout` v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`; `actions/setup-node` v7.1.0
@@ -42,7 +44,37 @@ still use major tags (follow-up, not in scope).
   alerts Errors).
 - `security-reviewer`: manual gate (no enforcement configured). The PR reviewer checks for the comment.
 
-### Gitleaks demo
+### Real Gitleaks run (approved follow-up, 2026-12-01; evidence `t11-07-gitleaks-real-scan.txt`)
+Host Darwin arm64 (macOS 15.1). Official `gitleaks/gitleaks` v8.30.1 `gitleaks_8.30.1_darwin_arm64.tar.gz`
+and `gitleaks_8.30.1_checksums.txt` downloaded into a dedicated scratchpad directory. The checksums file
+matched GitHub's asset digest (`061476c2…`), and the archive's SHA256 (`b40ab0ae…`) was checked with
+`shasum -a 256 -c` **before** extracting. Only the binary was extracted, in its own subdirectory. Nothing
+was installed globally, PATH and node_modules were unchanged. Flags: `git --config .gitleaks.toml
+--redact --exit-code 1 --report-format json`.
+| Target | Exit | Findings |
+|---|---|---|
+| Isolated clean repo (1 commit) | 0 | 0 |
+| Isolated repo with only a synthetic canary (value generated at run time) | 1 | 1: `buddyup-synthetic-canary`, `canary.txt:1`, value REDACTED |
+| BuddyUp history, this branch (`--log-opts=HEAD`) | 0 | 0 (57 commits scanned; `rev-list` says 59: `f1be7da` is binary-only and `1f34991` is deletion-only, so neither adds text) |
+| BuddyUp, all local refs incl. T10 (`--log-opts=--all`) | 0 | 0 (69 commits scanned) |
+No allowlists, suppressions or history rewrites. `gitleaks-action` v3.0.0 (pinned SHA) passes `--redact`
+to the scanner (checked in its `dist/index.js`), so CI findings and the SARIF artifact are redacted too.
+The T10 seed password note produced no finding in the all-refs scan; still prefer pointing to the seed
+variable over writing the password in notes.
+
+### security-reviewer: known high/critical must keep blocking
+The rule committed in `47adbf9` ("don't re-report a finding that docs/security.md already lists") could
+let documented high/critical findings drop out of reviews. Fixed: the agent must always repeat every open
+high/critical item from `docs/security.md` sections 3-4 under "Known unresolved high/critical"; only
+medium/low may be summarized. `docs/security.md` gate 4 says so too. **Verified** by running the
+`security-reviewer` sub-agent on this branch (diff vs `f74d8b5`, no dependency changes): its report still
+listed critical `cross-spawn` GHSA-ghv9-86vm-4v8m and high `effect` GHSA-7589-6fvf-x4pw /
+`@prisma/config` / `prisma` as still blocking. Its other findings: the weaker rule was not yet committed
+(fixed by this commit); `npm-audit` lacked job-level permissions (added `contents: read`); the T10 seed
+password note (no Gitleaks finding, see above); action SHAs and SARIF redaction "not verified" by it
+(it has no network; both verified above and in `t11-01`).
+
+### Gitleaks demo (earlier regex-level check)
 Done: an isolated temp repo in the session scratchpad with a clean commit and a commit holding a
 synthetic canary generated at run time; `.gitleaks.toml` parses; the rule regex matches only the canary
 commit (`t11-05`). That is a regex check, **not** a Gitleaks run. Proposed way to run the real scanner
