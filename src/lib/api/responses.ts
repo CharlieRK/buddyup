@@ -31,3 +31,11 @@ export function errorResponse(error: unknown): Response {
     status: 500,
   });
 }
+
+// 429 with the standard error body and a Retry-After header (seconds, at least 1).
+export function rateLimited(retryAfterSeconds: number): Response {
+  return Response.json(errorBody("RATE_LIMITED", "Too many attempts. Try again later."), {
+    status: 429,
+    headers: { "Retry-After": String(Math.max(1, Math.ceil(retryAfterSeconds))) },
+  });
+}

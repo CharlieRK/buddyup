@@ -43,8 +43,19 @@ export type SignupInput = z.infer<typeof signupSchema>;
 // Used by Auth.js authorize(). No domain rule here (the domain is enforced at sign-up) and the
 // password is never trimmed or normalized.
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email()),
-  password: z.string().min(1),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(EMAIL_MAX_LENGTH, `Use ${EMAIL_MAX_LENGTH} characters or fewer.`)
+    .pipe(z.email()),
+  // Bounded so oversized input never reaches the store lookup or bcrypt.
+  password: z
+    .string()
+    .min(1)
+    .refine((password) => !exceedsPasswordByteLimit(password), {
+      message: `Use ${PASSWORD_MAX_BYTES} bytes or fewer.`,
+    }),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

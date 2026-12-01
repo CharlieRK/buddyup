@@ -16,6 +16,13 @@ export type UserStore = {
   }>;
 };
 
+// Session revalidation (#5) looks the user up by id on every request.
+export type UserLookup = {
+  findById(id: string): Promise<StoredUser | null>;
+};
+
+export type AppUserStore = UserStore & UserLookup;
+
 // TODO(#1): bind this to the real database once `src/lib/db.ts` exists (Haoran, issue #1).
 // Until then this FAILS CLOSED: there is no fake store and no in-memory user list, so sign-up
 // and sign-in answer with a generic 500 / null instead of pretending to work.
@@ -24,7 +31,7 @@ export type UserStore = {
 //
 //   import { db } from "@/lib/db";
 //
-//   const store: UserStore = {
+//   const store: AppUserStore = {
 //     findByEmail: (email) =>
 //       db.user.findUnique({
 //         where: { email },
@@ -32,12 +39,17 @@ export type UserStore = {
 //       }),
 //     create: (data) =>
 //       db.user.create({ data, select: { id: true, name: true, email: true } }),
+//     findById: (id) =>
+//       db.user.findUnique({
+//         where: { id },
+//         select: { id: true, name: true, email: true, role: true, status: true, passwordHash: true },
+//       }),
 //   };
-//   export function getUserStore(): UserStore {
+//   export function getUserStore(): AppUserStore {
 //     return store;
 //   }
 //
 // A unique-constraint race surfaces as an error with code "P2002"; createUser() maps it to 409.
-export function getUserStore(): UserStore {
+export function getUserStore(): AppUserStore {
   throw new Error("User store is not configured: the database is not wired up yet (TODO #1).");
 }

@@ -1,5 +1,5 @@
 import { HttpError } from "@/lib/api/http-error";
-import { created, errorResponse } from "@/lib/api/responses";
+import { created, errorResponse, rateLimited } from "@/lib/api/responses";
 import { checkRateLimit, getClientIp } from "@/lib/auth/rate-limit";
 import { createUser } from "@/lib/services/users";
 import { signupSchema } from "@/lib/validation/auth";
@@ -11,9 +11,7 @@ const SIGNUP_RATE_LIMIT = { limit: 5, windowMs: 15 * 60 * 1000 };
 export async function POST(request: Request) {
   try {
     const rate = checkRateLimit(`signup:${getClientIp(request)}`, SIGNUP_RATE_LIMIT);
-    if (!rate.allowed) {
-      throw new HttpError(429, "RATE_LIMITED", "Too many sign-up attempts. Try again later.");
-    }
+    if (!rate.allowed) return rateLimited(rate.retryAfterSeconds);
 
     let payload: unknown;
     try {

@@ -1,6 +1,6 @@
 import Credentials from "next-auth/providers/credentials";
 import type { NextAuthConfig } from "next-auth";
-import { authorizeCredentials } from "@/lib/auth/authorize";
+import { authorizeForSignIn } from "@/lib/auth/authorize";
 
 export const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
@@ -11,7 +11,7 @@ export function createAuthConfig({ secure }: { secure: boolean }): NextAuthConfi
     providers: [
       Credentials({
         credentials: { email: {}, password: {} },
-        authorize: (credentials) => authorizeCredentials(credentials),
+        authorize: (credentials) => authorizeForSignIn(credentials),
       }),
     ],
     session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS },
