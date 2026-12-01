@@ -16,9 +16,13 @@ export type UserStore = {
   }>;
 };
 
+// What the per-request session check needs. Deliberately WITHOUT passwordHash: nothing secret
+// should be loaded on every request.
+export type SessionUser = Pick<StoredUser, "id" | "name" | "email" | "role" | "status">;
+
 // Session revalidation (#5) looks the user up by id on every request.
 export type UserLookup = {
-  findById(id: string): Promise<StoredUser | null>;
+  findById(id: string): Promise<SessionUser | null>;
 };
 
 export type AppUserStore = UserStore & UserLookup;
@@ -42,7 +46,7 @@ export type AppUserStore = UserStore & UserLookup;
 //     findById: (id) =>
 //       db.user.findUnique({
 //         where: { id },
-//         select: { id: true, name: true, email: true, role: true, status: true, passwordHash: true },
+//         select: { id: true, name: true, email: true, role: true, status: true },
 //       }),
 //   };
 //   export function getUserStore(): AppUserStore {
