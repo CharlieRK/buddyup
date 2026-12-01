@@ -4,13 +4,16 @@ import { HttpError } from "@/lib/api/http-error";
 
 const cookieJar = new Map<string, string>();
 
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    get: (name: string) => {
-      const value = cookieJar.get(name);
-      return value === undefined ? undefined : { name, value };
-    },
-  }),
+// T5 contract change (#5): the stub read cookies itself and never trusted them. The real
+// implementation delegates cookie/JWT verification to Auth.js `auth()`, which returns null for a
+// missing, forged or otherwise unverifiable cookie. The mock models exactly that, so every
+// assertion below (no cookie -> null, forged cookie -> null, 401/403 mapping) is unchanged.
+vi.mock("@/auth", () => ({
+  auth: async () => null,
+}));
+
+vi.mock("@/lib/auth/user-store", () => ({
+  getUserStore: () => ({ findById: async () => null }),
 }));
 
 import {
