@@ -176,17 +176,7 @@ describe("POST /api/v1/reports", () => {
   });
 
   it("answers 409 ALREADY_REPORTED for a second report of the same target (US-12 AC3)", async () => {
-    findReport.mockResolvedValue({
-      id: "rep0",
-      reporterId: "u1",
-      targetType: "ACTIVITY",
-      targetId: "act1",
-      reason: "SPAM",
-      details: null,
-      status: "OPEN",
-      resolvedById: null,
-      createdAt: new Date("2026-12-01T14:00:00.000Z"),
-    });
+    findReport.mockResolvedValue({ id: "rep0" });
     const response = await post(BODY);
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe("ALREADY_REPORTED");
