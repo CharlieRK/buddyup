@@ -108,9 +108,11 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
 - In place: `.env*` is git-ignored and `.env.example` documents variables; CI uses dummy values
   only; 500 responses are generic (`errorResponse` in `src/lib/api/responses.ts`); workflows use
   least-privilege permissions.
-- Gaps: `HttpError` messages are sent unchanged, so a future `new HttpError(500, ..., err.message)`
-  would leak internals (force the generic message for 5xx; overlaps T10, deferred). `jose` is still
-  in `package.json` although new auth must not use it.
+- In place (#19): every `HttpError` with status 5xx gets the generic `INTERNAL_ERROR` response and
+  logs only the error name and code (`errorResponse`); 4xx messages are unchanged.
+- Gaps: `jose` is still in `package.json` although new auth must not use it. A client that trickles
+  bytes under the size cap holds a handler open until the platform request timeout (accepted
+  limitation, no app-level read timeout).
 
 ### A06 Vulnerable and outdated components
 - In place: gates 2 and 3; exact pins for Next, Prisma, Auth.js.
@@ -148,11 +150,12 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
 |---|---|---|
 | In-memory rate limiter: per serverless instance, resets on cold start; real limit is higher than configured | **unresolved production limitation** | `src/lib/auth/rate-limit.ts`; needs a shared store (e.g. Upstash Redis, a new dependency: **needs approval**) or DB-backed counters (**needs DB**) |
 | `getClientIp` trusts the first `x-forwarded-for` (spoofable when reached without Vercel's proxy); missing header -> one shared `"unknown"` bucket; campus NAT shares one IP bucket | **unresolved production limitation** | same file; prefer the platform-provided IP |
-| No body-size cap before `request.json()` | **gap** | `auth/signup`, `requests/[id]`, `activities/[id]/requests`, `reports` route files. Reuse T10's `readJsonBody` (`src/lib/api/read-json.ts`, Content-Type + byte cap) after T10 and T11 are integrated; don't write a second helper |
-| Sign-up accepts any `Content-Type` | **gap** | `auth/signup/route.ts`; the three other routes already require `application/json` (`isJsonContentType`); fixed by the same `readJsonBody` change |
+| No body-size cap before `request.json()` | **resolved (#19)** | All JSON routes use `readJsonBody` (`src/lib/api/read-json.ts`): Content-Length pre-check, then a streamed byte count that cancels the stream at the first byte over the cap (no full buffering, a lying or missing Content-Length is still bounded), strict UTF-8, oversize = 400 `VALIDATION_ERROR`. Caps: signup 4 KB, join request 4 KB, report 4 KB, status update 256 B, admin 1 KB. Tests: `*.hardening-body.test.ts`. Auth.js form-encoded `/api/auth/*` is out of scope |
+| Sign-up accepts any `Content-Type` | **resolved (#19)** | `auth/signup/route.ts` now requires `application/json` through `readJsonBody`; ordering stays rate limit first, then body. The other routes keep their early `isJsonContentType` check so the 400-before-404 order is unchanged |
 | `Retry-After` on 429 | **in place** (fixed T5-T7) | `rateLimited()` in `responses.ts`; Auth.js sign-in in `login-rate-limit.ts` |
 | Raw error objects in logs | **in place** (fixed T2-T7) | all four `console.error` calls log `errorName` (and `code`) only |
-| `HttpError` 5xx message passthrough | **gap** (low) | `responses.ts`; deferred with the API hardening |
+| `HttpError` 5xx message passthrough | **resolved (#19)** | `responses.ts`: 5xx `HttpError`s return the generic body; covered by `responses.hardening-body.test.ts` |
+| Slow-body (trickle) clients under the size cap | **accepted limitation** (low) | Relies on the platform request timeout; no app-level read timeout |
 | Role stale in the JWT for 7 days | **in place** (fixed T5) | role re-read in `getCurrentUser()` |
 | Login timing enumeration | **in place** (fixed T5) | `DUMMY_PASSWORD_HASH` in `authorize.ts` |
 | Sign-up email enumeration (409, US-01 AC4) | kept by requirement | limited only by the rate limiter |
