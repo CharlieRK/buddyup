@@ -13,6 +13,33 @@ export const LOGIN_IP_LIMIT = { limit: 20, windowMs: WINDOW_MS };
 // Same limitations as rate-limit.ts: counters live in one server instance and the client IP is
 // the first x-forwarded-for value, which is only trustworthy behind a proxy that overwrites it.
 
+// Next and Auth.js may route several spellings to the credentials action (trailing or repeated
+// slashes, upper case, percent-encoding, even double encoding), so the path is decoded and
+// normalized before matching. An undecodable path counts as a credentials attempt (fail closed).
+function decodeRepeatedly(value: string): string | null {
+  let current = value;
+  for (let i = 0; i < 3; i += 1) {
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return null;
+    }
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+// True for POSTs that can check a password: /api/auth/callback/<provider> and
+// /api/auth/signin/<provider>. Sign-out, session and csrf are never throttled.
+export function isThrottledAuthPath(pathname: string): boolean {
+  const decoded = decodeRepeatedly(pathname);
+  if (decoded === null) return true;
+  const normalized = decoded.toLowerCase().replace(/\/{2,}/g, "/").replace(/\/+$/, "");
+  return /^\/api\/auth\/(?:callback|signin)\/[^/]+$/.test(normalized);
+}
+
 async function readEmail(request: Request): Promise<string> {
   try {
     const value = (await request.clone().formData()).get("email");

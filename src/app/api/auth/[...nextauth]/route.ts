@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handlers } from "@/auth";
-import { limitLoginAttempt } from "@/lib/auth/login-rate-limit";
+import { isThrottledAuthPath, limitLoginAttempt } from "@/lib/auth/login-rate-limit";
 
 // Auth.js owns /api/auth/*; our own endpoints live under /api/v1. This route is public (a person
 // signing in has no session yet), so there is no requireUser() here.
@@ -21,8 +21,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  // Only credential sign-ins are throttled. Sign-out and the rest always pass through.
-  if (new URL(request.url).pathname.endsWith("/callback/credentials")) {
+  // Only password-checking sign-ins are throttled, whatever the path spelling. Sign-out and the
+  // rest always pass through.
+  if (isThrottledAuthPath(new URL(request.url).pathname)) {
     const blocked = await limitLoginAttempt(request);
     if (blocked) return blocked;
   }
