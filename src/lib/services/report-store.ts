@@ -39,7 +39,8 @@ export type NewReport = {
 // = 'OPEN', null when no row matched), and stats.
 export type ReportStore = {
   findTarget(type: ReportTargetType, id: string): Promise<ReportableTarget | null>;
-  findReport(reporterId: string, type: ReportTargetType, id: string): Promise<ReportRecord | null>;
+  // Existence check only: returns the id, never details or reporter data.
+  findReport(reporterId: string, type: ReportTargetType, id: string): Promise<{ id: string } | null>;
   createReport(data: NewReport): Promise<ReportRecord>;
 };
 
@@ -55,7 +56,10 @@ export type ReportStore = {
 //       return row ? { id: row.id, ownerId: row.id } : null;
 //     },
 //     findReport: (reporterId, targetType, targetId) =>
-//       client.report.findUnique({ where: { reporterId_targetType_targetId: { reporterId, targetType, targetId } } }),
+//       client.report.findUnique({
+//         where: { reporterId_targetType_targetId: { reporterId, targetType, targetId } },
+//         select: { id: true },
+//       }),
 //     createReport: (data) => client.report.create({ data }), // P2002 propagates
 //   };
 //   export function getReportStore(): ReportStore { return store; }
