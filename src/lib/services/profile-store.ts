@@ -19,7 +19,8 @@ export type ProfileUpdate = {
 
 // CONTRACT for the real binding (needs `export const db` = PrismaClient in lib/db.ts, #1):
 // - Both methods use an explicit `select` of exactly the ProfileRecord keys (never passwordHash).
-// - updateProfile returns null when no row matched (Prisma P2025), never throws for "missing".
+// - updateProfile is ONE statement scoped to status ACTIVE (`update` with a non-unique filter in
+//   `where`, Prisma 7) and returns null when no row matched (P2025), never throws for "missing".
 export type ProfileStore = {
   findProfile(id: string): Promise<ProfileRecord | null>;
   updateProfile(id: string, data: ProfileUpdate): Promise<ProfileRecord | null>;
@@ -30,9 +31,14 @@ export type ProfileStore = {
 //   const select = { id: true, name: true, email: true, major: true, gradYear: true, interests: true, status: true } as const;
 //   const store: ProfileStore = {
 //     findProfile: (id) => db.user.findUnique({ where: { id }, select }),
+//     // One status-scoped statement, so a suspension can't land between a write and a re-read.
 //     updateProfile: async (id, data) => {
-//       const { count } = await db.user.updateMany({ where: { id, status: "ACTIVE" }, data });
-//       return count === 1 ? db.user.findUnique({ where: { id }, select }) : null;
+//       try {
+//         return await db.user.update({ where: { id, status: "ACTIVE" }, data, select });
+//       } catch (error) {
+//         if (isPrismaCode(error, "P2025")) return null; // no ACTIVE row with that id
+//         throw error;
+//       }
 //     },
 //   };
 //   export function getProfileStore(): ProfileStore { return store; }
