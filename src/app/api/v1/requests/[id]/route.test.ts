@@ -19,6 +19,7 @@ const findRequestWithActivity = vi.fn<JoinRequestTx["findRequestWithActivity"]>(
 const createRequest = vi.fn<JoinRequestTx["createRequest"]>();
 const reopenWithdrawnRequest = vi.fn<JoinRequestTx["reopenWithdrawnRequest"]>();
 const transitionRequest = vi.fn<JoinRequestTx["transitionRequest"]>();
+const countPendingRequests = vi.fn<JoinRequestTx["countPendingRequests"]>(async () => 0);
 const tx: JoinRequestTx = {
   getActivityForJoin,
   findRequest,
@@ -26,6 +27,7 @@ const tx: JoinRequestTx = {
   createRequest,
   reopenWithdrawnRequest,
   transitionRequest,
+  countPendingRequests,
 };
 const store: JoinRequestStore = {
   transaction: (fn) => fn(tx),

@@ -59,6 +59,7 @@ const findRequestWithActivity = vi.fn<JoinRequestTx["findRequestWithActivity"]>(
 const createRequest = vi.fn<JoinRequestTx["createRequest"]>();
 const reopenWithdrawnRequest = vi.fn<JoinRequestTx["reopenWithdrawnRequest"]>();
 const transitionRequest = vi.fn<JoinRequestTx["transitionRequest"]>();
+const countPendingRequests = vi.fn<JoinRequestTx["countPendingRequests"]>(async () => 0);
 const listForUser = vi.fn<JoinRequestStore["listForUser"]>();
 const tx: JoinRequestTx = {
   getActivityForJoin,
@@ -67,6 +68,7 @@ const tx: JoinRequestTx = {
   createRequest,
   reopenWithdrawnRequest,
   transitionRequest,
+  countPendingRequests,
 };
 let transactionOptions: TransactionOptions[] = [];
 const store: JoinRequestStore = {
@@ -145,9 +147,11 @@ describe("requestToJoin", () => {
     expect(createRequest.mock.calls.map(([data]) => data.message)).toEqual([null, null]);
   });
 
-  it("runs everything in one transaction with ReadCommitted isolation (concurrency)", async () => {
+  // Contract change (#10 hardening): creating or reopening a request reads the pending count and then
+  // writes, so it runs Serializable (see join-requests.hardening.test.ts). Withdrawal stays ReadCommitted.
+  it("runs everything in one transaction with Serializable isolation (concurrency)", async () => {
     await requestToJoin(USER, "act1", {}, store);
-    expect(transactionOptions).toEqual([{ isolation: "ReadCommitted" }]);
+    expect(transactionOptions).toEqual([{ isolation: "Serializable" }]);
   });
 
   it("answers 404 NOT_FOUND for an unknown activity (US-07 AC1)", async () => {

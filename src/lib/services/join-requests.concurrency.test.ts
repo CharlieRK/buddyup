@@ -81,6 +81,10 @@ function createFake(seed: JoinRequestRecord[] = []): Fake {
       rows.set(requestId, updated);
       return { ...updated };
     },
+    async countPendingRequests(userId) {
+      await tick();
+      return [...rows.values()].filter((row) => row.userId === userId && row.status === "PENDING").length;
+    },
     async transitionRequest(requestId, from, to) {
       await tick();
       const row = rows.get(requestId);
