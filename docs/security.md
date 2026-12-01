@@ -76,6 +76,10 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
   are `requireUser()` / `requirePageUser()` in `src/lib/auth/page-auth.ts`). Host-only and
   owner-only rules are enforced in services (`src/lib/services/join-requests.ts`, `reports.ts`).
   Ids are validated before lookup (`isValidResourceId`). Reports are write-only for users.
+  Profiles (#6): `/api/v1/users/me` takes the user id only from the session and a strict schema
+  (email, role, status rejected); `/api/v1/users/:id` returns name, major, year and interests only
+  and the same 404 for missing, suspended and malformed ids. Profile text rejects Unicode control
+  and format characters (bidi overrides, zero-width) after NFKC, against spoofed names.
 - Gaps: ownership checks run against store fakes; real queries are **needs DB**. 403 vs 404 lets a
   signed-in user tell that an id exists (accepted while ids are cuids). A non-admin on `/admin` gets
   a 403 view with HTTP 200 (T10 branch).
@@ -159,7 +163,7 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
 | Role stale in the JWT for 7 days | **in place** (fixed T5) | role re-read in `getCurrentUser()` |
 | Login timing enumeration | **in place** (fixed T5) | `DUMMY_PASSWORD_HASH` in `authorize.ts` |
 | Sign-up email enumeration (409, US-01 AC4) | kept by requirement | limited only by the rate limiter |
-| Stores not bound to Prisma; authorization, caps, Serializable approval verified only with fakes | **needs DB** | `user-store.ts`, `join-request-store.ts`, `report-store.ts`, T10 `admin-store.ts`; stores fail closed (500) until #1 |
+| Stores not bound to Prisma; authorization, caps, Serializable approval verified only with fakes | **needs DB** | `user-store.ts`, `join-request-store.ts`, `report-store.ts`, T10 `admin-store.ts`, T13 `profile-store.ts`; stores fail closed (500) until #1 |
 | No DB-backed cap on reports per reporter | **needs DB** | T9 medium; count reports per reporter per 24 h in `createReport` |
 | Dependency advisories (section 4) | **needs approval** | Haoran |
 | `next-auth` beta | accepted for P3 (AGENTS.md requires Auth.js) | review on each bump |
