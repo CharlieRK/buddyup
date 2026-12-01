@@ -77,7 +77,29 @@ claude   # run inside the repo folder
 Sign in once. Claude Code reads `CLAUDE.md` / `AGENTS.md` from the repo. Hooks, skills, and MCP
 servers are added by issues #21–#24; after pulling them, restart Claude Code.
 
-## 7. Daily workflow
+## 7. MCP servers (GitHub and Playwright)
+
+`.mcp.json` (committed, project scope) configures two servers for Claude Code:
+
+| Server | Use | Needs |
+|---|---|---|
+| `github` | Read and update issues and pull requests from a Claude Code session | `GITHUB_PAT` environment variable |
+| `playwright` | Drive a browser (pinned `@playwright/mcp@0.0.86`, isolated profile) to check pages at desktop and mobile sizes | Node; downloads the package and a browser on first use |
+
+GitHub token (never commit it, never paste it into Claude Code or a channel):
+
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate.
+2. Repository access: only `CharlieRK/buddyup`. Permissions: Issues (read and write), Pull requests
+   (read and write), Contents (read). Metadata (read) is added automatically.
+   If you can't select `CharlieRK/buddyup` (fine-grained tokens may not reach another user's repository),
+   stop and ask your partner before using a broader token.
+3. Add `export GITHUB_PAT="<token>"` to `~/.zshrc` (or your shell profile), then open a new terminal.
+4. Start `claude` in the repo. It asks you to approve the project's MCP servers the first time; approve
+   `github` and `playwright`. Check with `/mcp` or `claude mcp list`.
+
+Playwright runs headed by default; ask Claude to resize the browser for phone width (for example 360x800).
+
+## 8. Daily workflow
 
 ```bash
 git checkout main && git pull
