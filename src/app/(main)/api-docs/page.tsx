@@ -8,7 +8,7 @@ export default function ApiDocsPage() {
       <h1 className="text-4xl font-extrabold text-ink sm:text-5xl">API documentation</h1>
       <p className="mt-3 max-w-2xl text-muted">
         The REST API behind BuddyUp, also used by the mobile app. Every endpoint lists who can call
-        it, what to send and what it answers. The OpenAPI 3.1 document is{" "}
+        it, what to send and what it answers. The OpenAPI 3.0 document is{" "}
         <a
           href="/api/openapi.json"
           className="rounded-sm font-bold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"

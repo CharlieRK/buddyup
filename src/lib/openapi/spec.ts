@@ -38,7 +38,7 @@ export type Operation = {
 export type PathItem = Partial<Record<HttpMethod, Operation>>;
 
 export type OpenApiDocument = {
-  openapi: "3.1.0";
+  openapi: "3.0.3";
   info: { title: string; version: string; description: string };
   servers: { url: string }[];
   tags: { name: string; description: string }[];
@@ -46,11 +46,14 @@ export type OpenApiDocument = {
   components: { securitySchemes: Record<string, JsonSchema>; schemas: Record<string, JsonSchema> };
 };
 
+// OpenAPI 3.0.3, not 3.1: Swagger UI's 3.1 parser (apidom) breaks under Turbopack, and every
+// operation spun forever when expanded. 3.0 goes through its older parser.
+//
 // Request bodies are generated from the same Zod schemas the handlers parse with, so the docs
 // can't drift from validation. Refinements Zod can't express in JSON Schema (the
 // @northeastern.edu rule, character rules) are described in the operation text instead.
 export function jsonBodySchema(schema: z.ZodType): JsonSchema {
-  const generated: JsonSchema = z.toJSONSchema(schema, { io: "input" });
+  const generated: JsonSchema = z.toJSONSchema(schema, { io: "input", target: "openapi-3.0" });
   return Object.fromEntries(Object.entries(generated).filter(([key]) => key !== "$schema"));
 }
 
@@ -98,7 +101,7 @@ const R429: OperationResponse = {
 const conflict = (codes: string) => error(`Conflict: ${codes}.`);
 
 const isoDate = { type: "string", format: "date-time" };
-const nullable = (type: string) => ({ type: [type, "null"] });
+const nullable = (type: string) => ({ type, nullable: true });
 const enumOf = (values: readonly string[]) => ({ type: "string", enum: [...values] });
 
 const CATEGORY = enumOf(CATEGORY_VALUES);
@@ -120,7 +123,7 @@ const schemas: Record<string, JsonSchema> = {
       type: "object",
       required: ["code", "message"],
       properties: {
-        code: { type: "string", examples: ["VALIDATION_ERROR", "UNAUTHENTICATED", "ACTIVITY_FULL"] },
+        code: { type: "string", example: "VALIDATION_ERROR" },
         message: { type: "string", description: "Shown to the user as is." },
         fields: {
           type: "object",
@@ -159,6 +162,8 @@ const schemas: Record<string, JsonSchema> = {
     memberCount: { type: "integer", description: "The host plus approved requests." },
     spotsLeft: { type: "integer" },
     viewer: {
+      type: "string",
+      nullable: true,
       enum: ["HOSTING", "JOINED", "REQUESTED", null],
       description: "The signed-in user's relation to the activity.",
     },
@@ -285,7 +290,7 @@ const schemas: Record<string, JsonSchema> = {
 };
 
 export const openApiSpec: OpenApiDocument = {
-  openapi: "3.1.0",
+  openapi: "3.0.3",
   info: {
     title: "BuddyUp API",
     version: "1.0.0",
