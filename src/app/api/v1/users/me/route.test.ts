@@ -161,6 +161,30 @@ describe("PATCH /api/v1/users/me: editing (US-03 AC2)", () => {
   });
 });
 
+// #41 review item 2: the window is [current UTC year, +6], computed per request.
+describe("PATCH /api/v1/users/me: graduation year window after New Year (US-03 AC1, #41 review)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("saves a major-only update for a user whose saved year (2026) has left the window", async () => {
+    findProfile.mockResolvedValue({ ...RECORD, gradYear: 2026 });
+    const response = await patch({ major: "Physics" });
+    expect(response.status).toBe(200);
+    expect(updateProfile).toHaveBeenCalledWith("u1", { major: "Physics" });
+  });
+
+  it("still rejects a newly submitted year outside the window with 400 and saves nothing", async () => {
+    const response = await patch({ gradYear: 2026 });
+    const json = await response.json();
+    expect(response.status).toBe(400);
+    expect(json.error.fields.gradYear).toEqual(["Pick a year between 2027 and 2033."]);
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+});
+
 describe("PATCH /api/v1/users/me: body hardening (security)", () => {
   it("answers 400 Send your profile as JSON. for a non-JSON or missing content type", async () => {
     for (const contentType of ["text/plain", "application/json-evil", null]) {

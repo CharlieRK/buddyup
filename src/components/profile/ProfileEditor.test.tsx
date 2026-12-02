@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as Client from "@/lib/profile/client";
@@ -75,10 +75,10 @@ describe("ProfileEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save profile" }));
 
     await waitFor(() =>
+      // gradYear was not touched, so it is not sent (PATCH semantics, #41 review item 2).
       expect(saveProfile).toHaveBeenCalledWith({
         name: "Ada King",
         major: null,
-        gradYear: 2027,
         interests: ["Chess", "Hiking"],
       }),
     );
@@ -96,6 +96,8 @@ describe("ProfileEditor", () => {
     });
     const user = setup();
     await openForm(user);
+    // An unchanged form no longer sends a request, so change a field to reach the server.
+    await user.type(screen.getByLabelText("Display name"), " L");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
     expect(await screen.findByText("Use 60 characters or fewer.")).toBeInTheDocument();
     expect(screen.getByLabelText("Display name")).toBeInTheDocument();
@@ -106,6 +108,8 @@ describe("ProfileEditor", () => {
     saveProfile.mockResolvedValue({ ok: false, status: 0, code: "NETWORK_ERROR" });
     const user = setup();
     await openForm(user);
+    // An unchanged form no longer sends a request, so change a field to reach the server.
+    await user.type(screen.getByLabelText("Major"), " and Physics");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save your profile. Try again.");
     expect(screen.getByRole("button", { name: "Save profile" })).toBeInTheDocument();
@@ -119,5 +123,91 @@ describe("ProfileEditor", () => {
     expect(saveProfile).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Display name")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument();
+  });
+});
+
+// #41 review item 2: the editor used to send every field, so a saved graduation year that had left
+// the [current year, +6] window blocked saving any other field after New Year.
+describe("ProfileEditor: sends only the fields that changed (US-03 AC2, #41 review)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("sends only { major } when only the major changed", async () => {
+    const user = setup();
+    await openForm(user);
+    const major = screen.getByLabelText("Major");
+    await user.clear(major);
+    await user.type(major, "Physics");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    expect(saveProfile.mock.calls[0]?.[0]).toEqual({ major: "Physics" });
+  });
+
+  it("saves a major change on Jan 1 2027 when the saved year 2026 has left the window (year rollover)", async () => {
+    // Only Date is faked, so user-event's own timers keep running.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+    render(<ProfileEditor initialProfile={{ ...PROFILE, gradYear: 2026 }} />);
+    const user = userEvent.setup();
+    await openForm(user);
+    const major = screen.getByLabelText("Major");
+    await user.clear(major);
+    await user.type(major, "Physics");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    expect(saveProfile.mock.calls[0]?.[0]).toEqual({ major: "Physics" });
+    expect(await screen.findByRole("status")).toHaveTextContent("Profile saved");
+    expect(screen.queryByText(/Pick a year between/)).not.toBeInTheDocument();
+  });
+
+  it("sends only { interests } when only the interests changed", async () => {
+    const user = setup();
+    await openForm(user);
+    await user.type(screen.getByLabelText("Interests"), "Hiking{Enter}");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    expect(saveProfile.mock.calls[0]?.[0]).toEqual({ interests: ["Chess", "Hiking"] });
+  });
+
+  it("still sends an explicit clear: { major: null, gradYear: null } when both are cleared", async () => {
+    const user = setup();
+    await openForm(user);
+    await user.clear(screen.getByLabelText("Major"));
+    await user.selectOptions(screen.getByLabelText("Graduation year"), "Not set");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    expect(saveProfile.mock.calls[0]?.[0]).toEqual({ major: null, gradYear: null });
+  });
+
+  it("still sends { interests: [] } when every interest is removed", async () => {
+    const user = setup();
+    await openForm(user);
+    await user.click(screen.getByRole("button", { name: "Remove Chess" }));
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    expect(saveProfile.mock.calls[0]?.[0]).toEqual({ interests: [] });
+  });
+
+  it("does not send a request and closes the form when nothing changed", async () => {
+    const user = setup();
+    await openForm(user);
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(screen.queryByLabelText("Display name")).not.toBeInTheDocument());
+    expect(saveProfile).not.toHaveBeenCalled();
+    expect(screen.queryByText("Profile saved")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument();
+  });
+
+  it("treats a major typed and erased again as unchanged when none was saved", async () => {
+    render(<ProfileEditor initialProfile={{ ...PROFILE, major: null }} />);
+    const user = userEvent.setup();
+    await openForm(user);
+    const major = screen.getByLabelText("Major");
+    await user.type(major, "X");
+    await user.clear(major);
+    await user.type(screen.getByLabelText("Display name"), " K");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    expect(saveProfile.mock.calls[0]?.[0]).toEqual({ name: "Ada Lovelace K" });
   });
 });
