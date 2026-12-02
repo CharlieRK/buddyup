@@ -31,3 +31,8 @@ export async function POST(request: Request) {
     return errorResponse(error);
   }
 }
+
+// TODO(#8): red-phase stub.
+export async function GET(_request: Request): Promise<Response> {
+  throw new Error("not implemented");
+}

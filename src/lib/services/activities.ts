@@ -22,3 +22,28 @@ export async function createActivity(hostId: string, input: CreateActivityInput)
     spotsLeft: activity.capacity - HOST_SEATS,
   };
 }
+
+// TODO(#8): red-phase stub for the Explore feed.
+export const FEED_LIMIT = 50;
+
+export type FeedActivity = {
+  id: string;
+  title: string;
+  category: import("@/lib/constants/categories").CategoryValue;
+  startTime: Date;
+  location: string;
+  hostName: string;
+  capacity: number;
+  memberCount: number;
+  spotsLeft: number;
+  viewer: "HOSTING" | "JOINED" | "REQUESTED" | null;
+};
+
+export async function listUpcomingActivities(_input: {
+  viewerId: string;
+  category?: import("@/lib/constants/categories").CategoryValue;
+  date: import("@/lib/validation/activity-feed").FeedDate;
+  now?: Date;
+}): Promise<FeedActivity[]> {
+  throw new Error("not implemented");
+}
