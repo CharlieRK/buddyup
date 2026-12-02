@@ -34,15 +34,24 @@ GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+# A caller's repository variables (e.g. when run from another hook) must not leak into the temp repos.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
 
 TMP_BASE=$(mktemp -d) || exit 2
-trap 'rm -rf "$TMP_BASE"' EXIT INT TERM
+trap 'rm -rf "$TMP_BASE"' EXIT
+trap 'exit 130' INT TERM
 WORK="$TMP_BASE/hook tests"
 mkdir -p "$WORK"
 
-# A minimal PATH with git and the base tools but no gitleaks, for the "scanner missing" case.
-GIT_DIR_OF_BINARY=$(dirname "$(command -v git)")
-NO_SCANNER_PATH="$GIT_DIR_OF_BINARY:/usr/bin:/bin"
+# A PATH with only the tools git and the hook need, and no gitleaks, for the "scanner missing" case.
+# Symlinks, because git and gitleaks often share a directory (e.g. Homebrew's bin).
+NO_SCANNER_BIN="$TMP_BASE/no-scanner-bin"
+mkdir -p "$NO_SCANNER_BIN"
+for tool in git sh env cat tr head sed grep dirname printf mkdir rm; do
+  tool_path=$(command -v "$tool" 2>/dev/null) || continue
+  case "$tool_path" in /*) ln -s "$tool_path" "$NO_SCANNER_BIN/$tool" ;; esac
+done
+NO_SCANNER_PATH="$NO_SCANNER_BIN"
 
 PASS=0
 FAIL=0
@@ -274,6 +283,80 @@ RC=$?
 show "$OUT"
 echo "      exit code: $RC"
 check "clean spaced path commits from a subdirectory" same "$RC" 0
+
+# G: cases from the T19 security review. A developer's own git or Gitleaks settings must not
+# turn a staged secret into a silent pass.
+for setting in "color.ui=always" "color.diff=always" "diff.noprefix=true" "diff.mnemonicPrefix=true" "diff.relative=true"; do
+  key=${setting%%=*}
+  value=${setting#*=}
+  begin_case "G. staged secret is blocked with git config $setting"
+  new_repo "cfg-$key"
+  git -C "$REPO" config "$key" "$value"
+  mkdir -p "$REPO/sub"
+  printf 'secret=%s\n' "$CANARY" > "$REPO/sub/leak.txt"
+  git -C "$REPO" add sub/leak.txt
+  before=$(head_sha)
+  env GITLEAKS_BIN="$REAL_SCANNER" git -C "$REPO/sub" commit -m "cfg" > "$OUT" 2>&1
+  RC=$?
+  show "$OUT"
+  echo "      exit code: $RC"
+  check "git commit exits non-zero" test "$RC" -ne 0
+  check "no commit was created" same "$(head_sha)" "$before"
+  check "secret value is not printed" out_lacks_canary
+done
+
+begin_case "G. a textconv diff driver cannot hide a staged secret"
+new_repo textconv
+git -C "$REPO" config diff.hide.textconv "sed s/./x/g"
+printf '*.txt diff=hide\n' > "$REPO/.git/info/attributes"
+printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
+git -C "$REPO" add leak.txt
+before=$(head_sha)
+commit_as "textconv" GITLEAKS_BIN="$REAL_SCANNER"
+check "git commit exits non-zero" test "$RC" -ne 0
+check "no commit was created" same "$(head_sha)" "$before"
+check "secret value is not printed" out_lacks_canary
+
+begin_case "G. GITLEAKS_CONFIG_TOML with an empty rule set does not override .gitleaks.toml"
+new_repo env-config
+printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
+git -C "$REPO" add leak.txt
+before=$(head_sha)
+commit_as "env config" GITLEAKS_BIN="$REAL_SCANNER" GITLEAKS_CONFIG_TOML='title = "allow all"' GITLEAKS_CONFIG="$WORK/none.toml"
+check "git commit exits non-zero" test "$RC" -ne 0
+check "no commit was created" same "$(head_sha)" "$before"
+
+begin_case "G. git commit -a scans the tracked change it is about to commit"
+new_repo commit-all
+printf 'safe\n' > "$REPO/tracked.txt"
+git -C "$REPO" add tracked.txt
+git -C "$REPO" -c core.hooksPath=/dev/null commit -q -m "tracked"
+printf 'secret=%s\n' "$CANARY" > "$REPO/tracked.txt"
+before=$(head_sha)
+env GITLEAKS_BIN="$REAL_SCANNER" git -C "$REPO" commit -a -m "commit all" > "$OUT" 2>&1
+RC=$?
+show "$OUT"
+echo "      exit code: $RC"
+check "git commit -a exits non-zero" test "$RC" -ne 0
+check "no commit was created" same "$(head_sha)" "$before"
+
+begin_case "G. a relative scanner path (PATH with '.') is refused, not run"
+new_repo relative-path
+printf '#!/bin/sh\necho 8.30.1\nexit 0\n' > "$REPO/gitleaks"
+chmod +x "$REPO/gitleaks"
+printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
+git -C "$REPO" add leak.txt
+before=$(head_sha)
+commit_as "relative" PATH=".:$NO_SCANNER_PATH"
+check "git commit exits non-zero" test "$RC" -ne 0
+check "no commit was created" same "$(head_sha)" "$before"
+# Independent of the sub-case above: fresh staged secret, fresh HEAD.
+printf 'secret=%s\n' "$CANARY" > "$REPO/leak2.txt"
+git -C "$REPO" add leak2.txt
+before=$(head_sha)
+commit_as "relative" GITLEAKS_BIN="gitleaks"
+check "relative GITLEAKS_BIN: git commit exits non-zero" test "$RC" -ne 0
+check "relative GITLEAKS_BIN: no commit was created" same "$(head_sha)" "$before"
 
 echo ""
 echo "passed: $PASS, failed: $FAIL"
