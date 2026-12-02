@@ -146,12 +146,12 @@ describe("updateProfileSchemaFor: hardening (security)", () => {
   });
 });
 
-// Persian "می‌خواهم": U+200C ZERO WIDTH NON-JOINER between می and خواهم
-const PERSIAN_ZWNJ = "می‌خواهم";
-// Devanagari "क्‍ष": KA + VIRAMA + U+200D ZERO WIDTH JOINER + SSA
-const DEVANAGARI_ZWJ = "क्‍ष";
-// "👩‍💻": U+1F469 WOMAN + U+200D ZWJ + U+1F4BB PERSONAL COMPUTER
-const TECHNOLOGIST_ZWJ = "\u{1F469}‍\u{1F4BB}";
+// Persian "می\u200Cخواهم": U+200C ZERO WIDTH NON-JOINER between می and خواهم
+const PERSIAN_ZWNJ = "می\u200Cخواهم";
+// Devanagari "क्\u200Dष": KA + VIRAMA + U+200D ZERO WIDTH JOINER + SSA
+const DEVANAGARI_ZWJ = "क्\u200Dष";
+// "👩\u200D💻": U+1F469 WOMAN + U+200D ZWJ + U+1F4BB PERSONAL COMPUTER
+const TECHNOLOGIST_ZWJ = "\u{1F469}\u200D\u{1F4BB}";
 
 describe("updateProfileSchemaFor: joiners in real names and tags (US-03 AC1, #41 review)", () => {
   it("accepts a Persian name with ZWNJ unchanged (US-03 AC1, #41 review)", () => {
@@ -163,7 +163,7 @@ describe("updateProfileSchemaFor: joiners in real names and tags (US-03 AC1, #41
   });
 
   it("accepts a major with ZWNJ unchanged (US-03 AC1, #41 review)", () => {
-    // "Persian می‌خواهم Studies": U+200C ZWNJ inside the Persian word
+    // "Persian می\u200Cخواهم Studies": U+200C ZWNJ inside the Persian word
     const major = `Persian ${PERSIAN_ZWNJ} Studies`;
     expect(schema.parse({ major })).toEqual({ major });
   });
@@ -174,11 +174,11 @@ describe("updateProfileSchemaFor: joiners in real names and tags (US-03 AC1, #41
 
   it("still rejects RLO, LRI, ZWSP, RLM, BOM and line feed in the name with Remove line breaks and special characters. (US-03 AC1, #41 review)", () => {
     for (const char of [
-      "‮", // U+202E RIGHT-TO-LEFT OVERRIDE
-      "⁦", // U+2066 LEFT-TO-RIGHT ISOLATE
-      "​", // U+200B ZERO WIDTH SPACE
-      "‏", // U+200F RIGHT-TO-LEFT MARK
-      "﻿", // U+FEFF BYTE ORDER MARK
+      "\u202E", // U+202E RIGHT-TO-LEFT OVERRIDE
+      "\u2066", // U+2066 LEFT-TO-RIGHT ISOLATE
+      "\u200B", // U+200B ZERO WIDTH SPACE
+      "\u200F", // U+200F RIGHT-TO-LEFT MARK
+      "\uFEFF", // U+FEFF BYTE ORDER MARK
       "\n", // U+000A LINE FEED
     ]) {
       const [issue] = issuesFor({ name: `Ali${char}ce` });
@@ -189,9 +189,9 @@ describe("updateProfileSchemaFor: joiners in real names and tags (US-03 AC1, #41
 
   it("rejects a name made only of joiners and spaces with Add your name. (US-03 AC1, #41 review)", () => {
     for (const name of [
-      "‌", // U+200C ZWNJ alone
-      "‍‌", // U+200D ZWJ + U+200C ZWNJ
-      " ‍ ", // space + U+200D ZWJ + space
+      "\u200C", // U+200C ZWNJ alone
+      "\u200D\u200C", // U+200D ZWJ + U+200C ZWNJ
+      " \u200D ", // space + U+200D ZWJ + space
     ]) {
       const [issue] = issuesFor({ name });
       expect(issue?.path).toEqual(["name"]);
@@ -201,21 +201,21 @@ describe("updateProfileSchemaFor: joiners in real names and tags (US-03 AC1, #41
 
   it("rejects an interest made only of a joiner with Interests can't be empty. (US-03 AC1, #41 review)", () => {
     // U+200D ZWJ alone
-    const issues = issuesFor({ interests: ["‍"] });
+    const issues = issuesFor({ interests: ["\u200D"] });
     expect(issues[0]?.path[0]).toBe("interests");
     expect(issues.map((issue) => issue.message)).toContain("Interests can't be empty.");
   });
 
   it("clears a major made only of a joiner to null, like an empty major (US-03 AC1, #41 review)", () => {
     // U+200C ZWNJ alone
-    expect(schema.parse({ major: "‌" })).toEqual({ major: null });
+    expect(schema.parse({ major: "\u200C" })).toEqual({ major: null });
   });
 
   it("trims leading and trailing joiners but keeps interior ones (US-03 AC1, #41 review)", () => {
     // U+200C ZWNJ before and U+200D ZWJ after "Ada"
-    expect(schema.parse({ name: "‌Ada‍" })).toEqual({ name: "Ada" });
+    expect(schema.parse({ name: "\u200CAda\u200D" })).toEqual({ name: "Ada" });
     // Leading U+200D ZWJ and trailing U+200C ZWNJ around a name whose interior ZWNJ must survive
-    expect(schema.parse({ name: `‍${PERSIAN_ZWNJ}‌` })).toEqual({ name: PERSIAN_ZWNJ });
+    expect(schema.parse({ name: `\u200D${PERSIAN_ZWNJ}\u200C` })).toEqual({ name: PERSIAN_ZWNJ });
   });
 
   it("still NFKC-normalizes a fullwidth name (US-03 AC1, #41 review)", () => {

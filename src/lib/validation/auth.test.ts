@@ -125,10 +125,10 @@ describe("signupSchema", () => {
   });
 });
 
-// Persian "می‌خواهم": U+200C ZERO WIDTH NON-JOINER between می and خواهم
-const PERSIAN_ZWNJ = "می‌خواهم";
-// "👩‍💻 Ada": U+1F469 WOMAN + U+200D ZWJ + U+1F4BB PERSONAL COMPUTER, then " Ada"
-const TECHNOLOGIST_ZWJ_ADA = "\u{1F469}‍\u{1F4BB} Ada";
+// Persian "می\u200Cخواهم": U+200C ZERO WIDTH NON-JOINER between می and خواهم
+const PERSIAN_ZWNJ = "می\u200Cخواهم";
+// "👩\u200D💻 Ada": U+1F469 WOMAN + U+200D ZWJ + U+1F4BB PERSONAL COMPUTER, then " Ada"
+const TECHNOLOGIST_ZWJ_ADA = "\u{1F469}\u200D\u{1F4BB} Ada";
 
 describe("signupSchema name: shared text rule with the profile (US-01 AC1, #41 review)", () => {
   it("accepts a Persian name with ZWNJ (US-01 AC1, #41 review)", () => {
@@ -141,9 +141,9 @@ describe("signupSchema name: shared text rule with the profile (US-01 AC1, #41 r
 
   it("rejects RLO, ZWSP, BOM and line feed in the name with Remove line breaks and special characters. (US-01 AC1, #41 review)", () => {
     for (const char of [
-      "‮", // U+202E RIGHT-TO-LEFT OVERRIDE
-      "​", // U+200B ZERO WIDTH SPACE
-      "﻿", // U+FEFF BYTE ORDER MARK
+      "\u202E", // U+202E RIGHT-TO-LEFT OVERRIDE
+      "\u200B", // U+200B ZERO WIDTH SPACE
+      "\uFEFF", // U+FEFF BYTE ORDER MARK
       "\n", // U+000A LINE FEED
     ]) {
       expect(fieldErrors({ ...valid, name: `Ali${char}ce` })?.name).toContain(
@@ -154,7 +154,7 @@ describe("signupSchema name: shared text rule with the profile (US-01 AC1, #41 r
 
   it("rejects a name that is only a ZWNJ with Enter your name. (US-01 AC1, #41 review)", () => {
     // U+200C ZWNJ alone
-    expect(fieldErrors({ ...valid, name: "‌" })?.name).toContain("Enter your name.");
+    expect(fieldErrors({ ...valid, name: "\u200C" })?.name).toContain("Enter your name.");
   });
 
   it("NFKC-normalizes the name (US-01 AC1, #41 review)", () => {
@@ -164,19 +164,19 @@ describe("signupSchema name: shared text rule with the profile (US-01 AC1, #41 r
 
   it.each([
     ["Persian with ZWNJ", PERSIAN_ZWNJ],
-    // Devanagari "क्‍ष": KA + VIRAMA + U+200D ZWJ + SSA
-    ["Devanagari with ZWJ", "क्‍ष"],
+    // Devanagari "क्\u200Dष": KA + VIRAMA + U+200D ZWJ + SSA
+    ["Devanagari with ZWJ", "क्\u200Dष"],
     ["emoji ZWJ sequence", TECHNOLOGIST_ZWJ_ADA],
     ["plain ASCII", "Haoran Lyu"],
     ["precomposed diaeresis", "Zoë"],
     ["NFD combining accent", "José"],
-    ["U+202E RIGHT-TO-LEFT OVERRIDE", "Ali‮ce"],
-    ["U+2066 LEFT-TO-RIGHT ISOLATE", "Ali⁦ce"],
-    ["U+200B ZERO WIDTH SPACE", "Ali​ce"],
-    ["U+200F RIGHT-TO-LEFT MARK", "Ali‏ce"],
-    ["U+FEFF BYTE ORDER MARK", "Ali﻿ce"],
+    ["U+202E RIGHT-TO-LEFT OVERRIDE", "Ali\u202Ece"],
+    ["U+2066 LEFT-TO-RIGHT ISOLATE", "Ali\u2066ce"],
+    ["U+200B ZERO WIDTH SPACE", "Ali\u200Bce"],
+    ["U+200F RIGHT-TO-LEFT MARK", "Ali\u200Fce"],
+    ["U+FEFF BYTE ORDER MARK", "Ali\uFEFFce"],
     ["U+000A LINE FEED", "Ali\nce"],
-    ["U+200C ZWNJ alone", "‌"],
+    ["U+200C ZWNJ alone", "\u200C"],
   ])("agrees with the profile schema on a name with %s (US-01 AC1, US-03 AC1, #41 review)", (_label, name) => {
     const signupOk = signupSchema.safeParse({ ...valid, name }).success;
     const profileOk = updateProfileSchemaFor(2026).safeParse({ name }).success;
