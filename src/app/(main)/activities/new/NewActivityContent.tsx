@@ -1,4 +1,9 @@
-// TODO(#7): stub for the red phase; replaced by the session check and the form.
-export async function NewActivityContent(): Promise<never> {
-  throw new Error("not implemented");
+import { CreateActivityForm } from "@/components/activities/CreateActivityForm";
+import { requirePageUser } from "@/lib/auth/page-auth";
+
+// Reads the session at request time, so it must render inside the page's <Suspense>.
+export async function NewActivityContent() {
+  // Authoritative check (the proxy is only optimistic); returns here after log in.
+  await requirePageUser("/activities/new");
+  return <CreateActivityForm />;
 }
