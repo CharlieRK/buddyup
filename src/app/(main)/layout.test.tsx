@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import MainLayout from "@/app/(main)/layout";
 import { useToast } from "@/components/ui/Toast";
 
+// Next's generated LayoutProps requires `params`, even for a layout with no dynamic segment.
+const params = Promise.resolve({});
+
 function Probe() {
   const { show } = useToast();
   return (
@@ -16,7 +19,7 @@ function Probe() {
 describe("(main) layout", () => {
   it("renders its children inside the toast provider (US-04 AC4)", async () => {
     render(
-      <MainLayout>
+      <MainLayout params={params}>
         <Probe />
       </MainLayout>,
     );
@@ -26,14 +29,14 @@ describe("(main) layout", () => {
 
   it("keeps the toast when the page changes, so it survives the redirect (US-04 AC4)", async () => {
     const { rerender } = render(
-      <MainLayout>
+      <MainLayout params={params}>
         <Probe />
       </MainLayout>,
     );
     await userEvent.setup().click(screen.getByRole("button", { name: "Show toast" }));
 
     rerender(
-      <MainLayout>
+      <MainLayout params={params}>
         <p>Next page</p>
       </MainLayout>,
     );
@@ -43,7 +46,7 @@ describe("(main) layout", () => {
 
   it("renders no header: TopNav has no issue yet (scope)", () => {
     render(
-      <MainLayout>
+      <MainLayout params={params}>
         <p>Page</p>
       </MainLayout>,
     );
