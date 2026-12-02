@@ -26,6 +26,8 @@ if [ -z "$REAL_SCANNER" ] || [ ! -x "$REAL_SCANNER" ]; then
   exit 2
 fi
 REAL_SCANNER_VERSION=$("$REAL_SCANNER" version 2>/dev/null | tr -d '\r')
+# Cases pass GITLEAKS_BIN explicitly; an inherited value would hide the "scanner missing" case.
+unset GITLEAKS_BIN
 
 # Isolate from the developer's global/system git config (their own hooks, signing, templates).
 GIT_CONFIG_GLOBAL=/dev/null
