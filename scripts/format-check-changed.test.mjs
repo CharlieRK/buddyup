@@ -1,0 +1,255 @@
+// Tests for scripts/format-check-changed.mjs, the temporary changed-files Prettier gate (#2).
+// Each test builds a throwaway git repository that uses this repo's real .prettierrc.json and
+// .prettierignore, then runs the script as CI does. Run with: npm run test:scripts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPT = join(REPO, "scripts", "format-check-changed.mjs");
+
+const GOOD = 'export const answer = { value: 42, label: "life" };\n';
+const BAD = "export const answer={value:42,label:'life'}\n";
+const BROKEN = "export const answer = {\n";
+
+function git(cwd, ...args) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+function write(root, file, content) {
+  mkdirSync(dirname(join(root, file)), { recursive: true });
+  writeFileSync(join(root, file), content);
+}
+
+// A repository with one base commit on "main" and a "feature" branch checked out.
+function makeRepo(t, baseFiles = {}) {
+  const root = mkdtempSync(join(tmpdir(), "fmt-changed-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, "init", "-q", "-b", "main");
+  git(root, "config", "user.email", "test@example.invalid");
+  git(root, "config", "user.name", "Format Test");
+  git(root, "config", "commit.gpgsign", "false");
+  // Never run a hook from the developer's global config inside these throwaway repos.
+  git(root, "config", "core.hooksPath", "/dev/null");
+  cpSync(join(REPO, ".prettierrc.json"), join(root, ".prettierrc.json"));
+  cpSync(join(REPO, ".prettierignore"), join(root, ".prettierignore"));
+  for (const [file, content] of Object.entries({ "src/base.ts": GOOD, ...baseFiles })) write(root, file, content);
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "base");
+  const base = git(root, "rev-parse", "HEAD");
+  git(root, "checkout", "-q", "-b", "feature");
+  return { root, base };
+}
+
+function commit(root, files, { remove = [], rename = [] } = {}) {
+  for (const [file, content] of Object.entries(files)) write(root, file, content);
+  for (const file of remove) git(root, "rm", "-q", "--", file);
+  for (const [from, to] of rename) {
+    mkdirSync(dirname(join(root, to)), { recursive: true });
+    git(root, "mv", "--", from, to);
+  }
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "--allow-empty", "-m", "change");
+}
+
+function run(cwd, args, env = {}) {
+  const r = spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, GITHUB_STEP_SUMMARY: "", GITHUB_ACTIONS: "", ...env },
+  });
+  return { code: r.status, out: `${r.stdout}\n${r.stderr}` };
+}
+
+test("fails on a changed file that violates the formatting rules", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/bad.ts": BAD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/bad\.ts/);
+  assert.match(r.out, /1 file\(s\) need formatting/);
+});
+
+test("passes when every changed file is formatted, and says how many were checked", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/good.ts": GOOD, "src/styles.css": "a {\n  color: red;\n}\n" });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Checked 2 of 2 changed file\(s\)/);
+  assert.match(r.out, /changed files only/i);
+  assert.match(r.out, /repository-wide check was NOT run/i);
+});
+
+test("does not check misformatted files the branch did not change", (t) => {
+  const { root, base } = makeRepo(t, { "src/legacy.ts": BAD });
+  commit(root, { "src/good.ts": GOOD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /legacy\.ts/);
+});
+
+test("checks the whole file when a branch touches a pre-existing misformatted file", (t) => {
+  const { root, base } = makeRepo(t, { "src/legacy.ts": BAD });
+  commit(root, { "src/legacy.ts": `${BAD}export const more = 1;\n` });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/legacy\.ts/);
+});
+
+test("uses the merge base, so commits that landed on the base branch later are not checked", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/good.ts": GOOD });
+  git(root, "checkout", "-q", "main");
+  commit(root, { "src/main-only.ts": BAD });
+  const mainTip = git(root, "rev-parse", "HEAD");
+  git(root, "checkout", "-q", "feature");
+  const r = run(root, ["--base", mainTip]);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /main-only/);
+  assert.match(r.out, /Checked 1 of 1/);
+});
+
+test("exits 2 when --base is missing or empty (fail closed, never a silent pass)", (t) => {
+  const { root } = makeRepo(t);
+  commit(root, { "src/bad.ts": BAD });
+  assert.equal(run(root, []).code, 2);
+  assert.equal(run(root, ["--base", ""]).code, 2);
+  assert.equal(run(root, ["--base"]).code, 2);
+});
+
+test("exits 2 when the base cannot be resolved (for example a shallow clone or the all-zero SHA)", (t) => {
+  const { root } = makeRepo(t);
+  commit(root, { "src/bad.ts": BAD });
+  const zero = run(root, ["--base", "0000000000000000000000000000000000000000"]);
+  assert.equal(zero.code, 2, zero.out);
+  const missing = run(root, ["--base", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"]);
+  assert.equal(missing.code, 2, missing.out);
+  const option = run(root, ["--base", "--output=/tmp/x"]);
+  assert.equal(option.code, 2, option.out);
+});
+
+test("exits 2 outside a git repository", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "fmt-nogit-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.equal(run(dir, ["--base", "HEAD"], { GIT_CEILING_DIRECTORIES: dirname(dir) }).code, 2);
+});
+
+test("rejects unknown arguments", (t) => {
+  const { root, base } = makeRepo(t);
+  assert.equal(run(root, ["--base", base, "--bogus"]).code, 2);
+});
+
+test("ignores deleted files and checks renamed files under their new name", (t) => {
+  const { root, base } = makeRepo(t, { "src/old.ts": BAD, "src/gone.ts": BAD });
+  commit(root, {}, { remove: ["src/gone.ts"], rename: [["src/old.ts", "src/new.ts"]] });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/new\.ts/);
+  assert.doesNotMatch(r.out, /gone\.ts/);
+});
+
+test("handles unusual filenames: spaces, leading dash, glob characters, unicode, quotes, newline", (t) => {
+  const names = [
+    "src/with space.ts",
+    "src/-rf.ts",
+    "src/app/[id]/page.tsx",
+    "src/star*name.ts",
+    "src/{brace}.ts",
+    "src/naïve-ü.ts",
+    "src/quote'\"$(id).ts",
+    "src/line\nbreak.ts",
+  ];
+  const { root, base } = makeRepo(t);
+  commit(root, Object.fromEntries(names.map((n) => [n, BAD])));
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, new RegExp(`${names.length} file\\(s\\) need formatting`));
+  assert.match(r.out, /Checked 8 of 8/);
+  // Names are printed JSON-escaped, so a newline in a filename cannot start a new log line.
+  assert.match(r.out, /"src\/line\\nbreak\.ts"/);
+});
+
+test("a glob-like filename only checks that file, not files the pattern would match", (t) => {
+  const { root, base } = makeRepo(t, { "src/starXname.ts": BAD });
+  commit(root, { "src/star*name.ts": GOOD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Checked 1 of 1/);
+});
+
+test("lists ignored and unsupported files explicitly instead of dropping them silently", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, {
+    "docs/p3/evidence/log.ts": BAD,
+    "NOTES.md": "*  messy   markdown\n",
+    "scripts/run.sh": "echo   hi\n",
+    "prisma/migrations/1_init/migration.sql": "select 1;\n",
+  });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Checked 0 of 4 changed file\(s\)/);
+  assert.match(r.out, /ignored by \.prettierignore.*docs\/p3\/evidence\/log\.ts/s);
+  assert.match(r.out, /no Prettier parser.*scripts\/run\.sh/s);
+  assert.match(r.out, /No changed file is in Prettier's scope/);
+});
+
+test("reports when the branch changes no files at all", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, {});
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Checked 0 of 0 changed file\(s\)/);
+  assert.match(r.out, /No files changed/);
+});
+
+test("fails on a changed file Prettier cannot parse", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/broken.ts": BROKEN });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/broken\.ts/);
+  assert.match(r.out, /could not be parsed/);
+});
+
+test("skips symlinks without reading their target", (t) => {
+  const { root, base } = makeRepo(t);
+  write(root, "outside-secret.txt", "TOP SECRET CONTENT {{{\n");
+  symlinkSync(join(root, "outside-secret.txt"), join(root, "src", "link.ts"));
+  git(root, "add", "src/link.ts");
+  git(root, "commit", "-q", "-m", "symlink");
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /symlink.*src\/link\.ts/s);
+  assert.doesNotMatch(r.out, /TOP SECRET/);
+});
+
+test("--write formats only the changed files and leaves unchanged files alone", (t) => {
+  const { root, base } = makeRepo(t, { "src/legacy.ts": BAD });
+  commit(root, { "src/bad.ts": BAD });
+  const r = run(root, ["--base", base, "--write"]);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(readFileSync(join(root, "src/bad.ts"), "utf8"), GOOD);
+  assert.equal(readFileSync(join(root, "src/legacy.ts"), "utf8"), BAD);
+  assert.equal(run(root, ["--base", base]).code, 0);
+});
+
+test("writes a step summary and escaped annotations when running in GitHub Actions", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/a,b:c%.ts": BAD });
+  const summary = join(root, "..", `${root.split("/").pop()}-summary.md`);
+  t.after(() => rmSync(summary, { force: true }));
+  writeFileSync(summary, "");
+  const r = run(root, ["--base", base], { GITHUB_STEP_SUMMARY: summary, GITHUB_ACTIONS: "true" });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^::error file=src\/a%2Cb%3Ac%25\.ts,title=Prettier::/m);
+  const md = readFileSync(summary, "utf8");
+  assert.match(md, /Prettier: changed files only/);
+  assert.match(md, /repository-wide check was NOT run/i);
+  assert.match(md, /Need formatting: 1/);
+});
