@@ -39,6 +39,8 @@ test.describe("Swagger UI (#18 AC2)", () => {
     const reference = page.getByRole("region", { name: "API reference" });
     await expect(reference.getByText("/api/v1/activities/{id}/requests").first()).toBeVisible();
     await expect(reference.getByText("/api/v1/admin/users/{id}")).toBeVisible();
+    // Swagger UI renders the spec title as its own h1; the page keeps exactly one.
+    await expect(page.locator("h1:visible")).toHaveCount(1);
   });
 
   test("expands an operation to its request body and responses (#18 AC3)", async ({ page }) => {
@@ -50,5 +52,11 @@ test.describe("Swagger UI (#18 AC2)", () => {
     await expect(details.getByText("Request body")).toBeVisible();
     await expect(details.getByRole("cell", { name: "201" })).toBeVisible();
     await expect(details.getByRole("cell", { name: "401" })).toBeVisible();
+
+    // The responses table is wider than a phone: it scrolls inside the panel, not the page.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
   });
 });
