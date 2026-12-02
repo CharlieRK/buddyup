@@ -254,3 +254,94 @@ test("writes a step summary and escaped annotations when running in GitHub Actio
   assert.match(md, /repository-wide check was NOT run/i);
   assert.match(md, /Need formatting: 1/);
 });
+
+// --- Security review round 1 (T20): settings changed by the PR itself must not weaken the check ---
+
+test("a PR that adds src/ to .prettierignore still has its src files checked with the merge base settings", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, {
+    ".prettierignore": `${readFileSync(join(root, ".prettierignore"), "utf8")}src/\n`,
+    "src/bad.ts": BAD,
+  });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /ignored by this change's settings but checked with the merge base's/i);
+  assert.match(r.out, /src\/bad\.ts/);
+});
+
+test("a PR that edits .gitignore to hide src/ still has its src files checked", (t) => {
+  const { root, base } = makeRepo(t, { ".gitignore": "node_modules/\n" });
+  commit(root, { ".gitignore": "node_modules/\nsrc/\n" });
+  git(root, "add", "-f", "src");
+  write(root, "src/bad.ts", BAD);
+  git(root, "add", "-f", "src/bad.ts");
+  git(root, "commit", "-q", "-m", "force-add");
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/bad\.ts/);
+});
+
+test("a PR that sets requirePragma in .prettierrc.json still fails on its misformatted files", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { ".prettierrc.json": '{ "printWidth": 120, "requirePragma": true }\n', "src/bad.ts": BAD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/bad\.ts.*merge base settings/);
+});
+
+test("a PR that adds a nested .prettierrc.json with requirePragma still fails", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/.prettierrc.json": '{ "requirePragma": true }\n', "src/bad.ts": BAD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/bad\.ts/);
+});
+
+test("a PR that adds a prettier key with requirePragma to package.json still fails", (t) => {
+  const { root, base } = makeRepo(t, { "package.json": '{ "name": "x" }\n' });
+  commit(root, { "package.json": '{ "name": "x", "prettier": { "requirePragma": true } }\n', "src/bad.ts": BAD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/bad\.ts/);
+});
+
+test("a PR that only changes a Prettier setting passes", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, {
+    ".prettierrc.json": '{\n  "$schema": "https://json.schemastore.org/prettierrc",\n  "printWidth": 100\n}\n',
+  });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Settings: this change's and the merge base's/);
+});
+
+test("when the merge base has no Prettier settings, it says the PR's settings are the only ones used", (t) => {
+  const { root, base } = makeRepo(t);
+  git(root, "checkout", "-q", "main");
+  const bare = mkdtempSync(join(tmpdir(), "fmt-bare-"));
+  t.after(() => rmSync(bare, { recursive: true, force: true }));
+  git(bare, "init", "-q", "-b", "main");
+  git(bare, "config", "user.email", "test@example.invalid");
+  git(bare, "config", "user.name", "Format Test");
+  git(bare, "config", "core.hooksPath", "/dev/null");
+  write(bare, "src/base.ts", GOOD);
+  git(bare, "add", "-A");
+  git(bare, "commit", "-q", "-m", "no prettier settings");
+  const bareBase = git(bare, "rev-parse", "HEAD");
+  git(bare, "checkout", "-q", "-b", "feature");
+  cpSync(join(REPO, ".prettierrc.json"), join(bare, ".prettierrc.json"));
+  write(bare, "src/good.ts", GOOD);
+  git(bare, "add", "-A");
+  git(bare, "commit", "-q", "-m", "introduce prettier");
+  const r = run(bare, ["--base", bareBase]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Settings: this change's only \(the merge base has no Prettier settings\)/);
+  assert.ok(base);
+});
+
+test("parseGitPaths rejects a filename that is not valid UTF-8 instead of mis-decoding it", async () => {
+  const { parseGitPaths } = await import("./format-check-changed.mjs");
+  assert.deepEqual(parseGitPaths(Buffer.from("src/a.ts\0src/b c.ts\0", "utf8")), ["src/a.ts", "src/b c.ts"]);
+  const bad = Buffer.concat([Buffer.from("src/ok.ts\0src/"), Buffer.from([0xff]), Buffer.from(".ts\0")]);
+  assert.throws(() => parseGitPaths(bad), /not valid UTF-8/);
+});
