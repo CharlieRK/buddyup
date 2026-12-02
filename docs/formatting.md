@@ -19,8 +19,8 @@ two tools never disagree.
   alpha only). It has no runtime dependencies and supports Node >= 14, so Node 24 is fine.
 - `.prettierrc.json`: `printWidth: 120`. Everything else is Prettier's default, which already matches
   the code: double quotes, semicolons, 2-space indent, trailing commas. Width 120 is how the code is
-  written today: it leaves 69 files to reformat, against 103 at width 100 and 149 at width 80
-  (measured on 167 source files).
+  written today. Of the 167 files in `src/` and `e2e/`, it would reformat 68 (865 changed lines).
+  Width 100 would reformat 103 files (2,670 lines) and width 80 would reformat 149 (7,147 lines).
 - `.prettierignore` (Prettier also reads `.gitignore`) keeps out:
   - dependencies, build output, coverage and test reports
   - generated files (`src/generated/`, `next-env.d.ts`, `*.tsbuildinfo`) and `package-lock.json`
@@ -39,7 +39,7 @@ two tools never disagree.
 | `npm run format` | Rewrites the whole repository. **Do not run it while the migration below is open**: it would touch files on other people's branches. |
 | `npm run format:check:changed -- --base origin/main` | Checks only the files your branch changes (what CI runs). |
 | `npm run format:changed -- --base origin/main` | Formats only those files. Run it before pushing. |
-| `npm run test:scripts` | Tests for the changed-files script (18 cases). |
+| `npm run test:scripts` | Tests for the changed-files script (26 cases). It names the test file directly, because `node --test` exits 0 when a glob matches nothing. |
 
 ## What CI checks now: changed files only (temporary)
 
@@ -59,9 +59,34 @@ The `lint` job runs ESLint, then `scripts/format-check-changed.mjs`:
 - If the branch changes no file in Prettier's scope, the job passes and says so in the log and the
   step summary ("Checked 0 of N changed file(s)"). The summary always says that the
   repository-wide check was **not** run.
+- **Settings come from both sides.** The checkout's Prettier settings belong to the PR under review:
+  `.prettierrc*`, `.prettierignore`, `.gitignore`, a `prettier` key in any `package.json`, and
+  `.editorconfig`, in any directory. A PR could weaken them, for example by ignoring `src/` or
+  setting `requirePragma`. So when the merge base has Prettier settings, the script reads them from
+  git into a temporary directory, and every changed file must pass under **both** the merge base's
+  settings and the PR's. A file that the PR's settings newly ignore is still checked with the merge
+  base's settings, and the log lists it. A PR that changes only settings passes. Reformat the code in
+  a follow-up PR, after the new settings are on the base branch. The first PR that introduces
+  Prettier (this one) has no merge-base settings, and the log says that only its own settings were
+  used.
+- A filename that is not valid UTF-8, or a listed file that is missing from the working tree, stops
+  the check with exit 2. It is never skipped silently.
+- The lint job checks out with `persist-credentials: false`, so the read-only token is not left in
+  `.git/config` while code from the PR runs.
 - A changed file is checked **whole**: if you touch a file that was never formatted, you format all
   of it. Use `npm run format:changed` and commit the result separately (`style: ...`), so the
   review diff stays readable.
+
+### Limits of this check
+
+- It covers only changed files, and Markdown and `docs/` are out of scope (see Settings).
+- The workflow and the script run from the PR's own checkout, like every `pull_request` check. A PR
+  can edit `.github/workflows/ci.yml` or `scripts/format-check-changed.mjs` to switch the check off.
+  Review catches that, and the planned ruleset with required checks and a review on `main` enforces
+  it (`docs/security.md` §1.2). The script does not try to defend against it.
+- If the merge base used a JavaScript Prettier config that imports other repository files, reading it
+  from the temporary directory fails, and the step exits 2. That fails closed. Today the config is
+  JSON.
 
 ### Why not the whole repository yet
 
