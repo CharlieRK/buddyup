@@ -26,7 +26,9 @@ describe("Toast", () => {
   });
 
   it("hides the message after about 2.5 seconds (US-04 AC4)", async () => {
-    vi.useFakeTimers();
+    // shouldAdvanceTime: Testing Library's async helpers wait on a real-looking setTimeout, which
+    // never fires under fully faked timers and hangs user-event.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(
       <ToastProvider>
