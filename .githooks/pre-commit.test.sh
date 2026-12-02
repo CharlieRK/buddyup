@@ -317,6 +317,42 @@ check "git commit exits non-zero" test "$RC" -ne 0
 check "no commit was created" same "$(head_sha)" "$before"
 check "secret value is not printed" out_lacks_canary
 
+begin_case "G. git -c on the commit command cannot re-enable a textconv driver"
+new_repo dash-c
+git -C "$REPO" config diff.hide.textconv cat
+printf '*.txt diff=hide\n' > "$REPO/.git/info/attributes"
+printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
+git -C "$REPO" add leak.txt
+before=$(head_sha)
+env GITLEAKS_BIN="$REAL_SCANNER" git -C "$REPO" -c diff.hide.textconv="sed s/./x/g" -c color.diff=always commit -m "dash c" > "$OUT" 2>&1
+RC=$?
+show "$OUT"
+echo "      exit code: $RC"
+check "git commit exits non-zero" test "$RC" -ne 0
+check "no commit was created" same "$(head_sha)" "$before"
+
+begin_case "G. diff.<driver>.binary=true cannot hide a staged secret"
+new_repo driver-binary
+git -C "$REPO" config diff.bin.binary true
+printf '*.txt diff=bin\n' > "$REPO/.git/info/attributes"
+printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
+git -C "$REPO" add leak.txt
+before=$(head_sha)
+commit_as "driver binary" GITLEAKS_BIN="$REAL_SCANNER"
+check "git commit exits non-zero" test "$RC" -ne 0
+check "no commit was created" same "$(head_sha)" "$before"
+
+begin_case "G. a core.attributesFile marking files -diff cannot hide a staged secret"
+new_repo attributes-file
+printf '*.txt -diff\n' > "$WORK/global-attributes"
+git -C "$REPO" config core.attributesFile "$WORK/global-attributes"
+printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
+git -C "$REPO" add leak.txt
+before=$(head_sha)
+commit_as "attributes file" GITLEAKS_BIN="$REAL_SCANNER"
+check "git commit exits non-zero" test "$RC" -ne 0
+check "no commit was created" same "$(head_sha)" "$before"
+
 begin_case "G. GITLEAKS_CONFIG_TOML with an empty rule set does not override .gitleaks.toml"
 new_repo env-config
 printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
