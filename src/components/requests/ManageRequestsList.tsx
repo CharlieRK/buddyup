@@ -79,6 +79,11 @@ export function ManageRequestsList({ capacity, spotsTaken, status, requests }: M
       router.refresh();
       return;
     }
+    if (result.code === "RATE_LIMITED") {
+      // Refused before any work was done, so nothing to refresh; ask the host to slow down.
+      setFeedback({ kind: "error", text: "Too many requests. Wait a moment and try again." });
+      return;
+    }
     if (result.code === "INVALID_STATE") {
       setFeedback({ kind: "error", text: "This request was already handled." });
       router.refresh();
