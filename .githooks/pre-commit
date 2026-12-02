@@ -51,6 +51,24 @@ if [ -n "${GITLEAKS_BIN:-}" ]; then
 else
   scanner=$(command -v gitleaks 2>/dev/null || true)
 fi
+# Never run a `gitleaks` from the repository being committed: a relative path, or a PATH entry
+# that is ".", empty or relative (hooks run in the repository root, and some shells turn such
+# entries into absolute paths under it), would let a file from a pulled branch act as the scanner.
+case "$scanner" in
+  '' | /* | [A-Za-z]:[\\/]*) ;;
+  *)
+    say "commit blocked: the Gitleaks path '$scanner' is relative; use an absolute path or fix PATH."
+    exit 1
+    ;;
+esac
+physical_root=$(pwd -P)
+case "$scanner" in
+  "$repo_root"/* | "$physical_root"/*)
+    say "commit blocked: refusing to run a Gitleaks binary from inside this repository ($scanner)."
+    say "Install it outside the repository (or remove '.' / empty entries from PATH)."
+    exit 1
+    ;;
+esac
 if [ -z "$scanner" ] || [ ! -f "$scanner" ] || [ ! -x "$scanner" ]; then
   if [ -n "${GITLEAKS_BIN:-}" ]; then
     say "commit blocked: Gitleaks was not found at GITLEAKS_BIN (not an executable file)."
@@ -80,6 +98,42 @@ fi
 if [ "$version" != "$TESTED_VERSION" ]; then
   say "note: Gitleaks $version; CI and this hook's tests use $TESTED_VERSION."
 fi
+
+# Gitleaks reads `git diff` output, and the developer's git config can change that output so that
+# Gitleaks parses nothing and reports no leaks (verified with 8.30.1: color.ui=always, a textconv
+# driver). Force neutral settings for every git process the scan starts. GIT_CONFIG_COUNT entries
+# beat all config files (git 2.31+) and are appended after any the caller already set.
+config_index=${GIT_CONFIG_COUNT:-0}
+case "$config_index" in '' | *[!0-9]*) config_index=0 ;; esac
+force_git_config() {
+  eval "GIT_CONFIG_KEY_$config_index=\$1"
+  eval "GIT_CONFIG_VALUE_$config_index=\$2"
+  export "GIT_CONFIG_KEY_$config_index" "GIT_CONFIG_VALUE_$config_index"
+  config_index=$((config_index + 1))
+}
+force_git_config color.ui never
+force_git_config color.diff never
+force_git_config diff.noprefix false
+force_git_config diff.mnemonicPrefix false
+force_git_config diff.relative false
+force_git_config diff.srcPrefix a/
+force_git_config diff.dstPrefix b/
+force_git_config core.quotePath true
+# Gitleaks does not pass --no-textconv, so replace every configured textconv driver with `cat`.
+textconv_keys=$(git config --name-only --get-regexp '^diff\..*\.textconv$' 2>/dev/null || true)
+while IFS= read -r textconv_key; do
+  if [ -n "$textconv_key" ]; then force_git_config "$textconv_key" cat; fi
+done <<TEXTCONV_KEYS
+$textconv_keys
+TEXTCONV_KEYS
+GIT_CONFIG_COUNT=$config_index
+export GIT_CONFIG_COUNT
+if [ "$(git config --get color.diff)" != never ]; then
+  say "commit blocked: this git does not support GIT_CONFIG_COUNT (needs git 2.31 or later)."
+  exit 1
+fi
+# The scan must use .gitleaks.toml (passed with --config), never a config from the environment.
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
 
 # Gitleaks 8.30.1 reports "no leaks found" when its own `git diff` fails, so check first that git
 # can produce the staged diff. --quiet exits 0 (no changes) or 1 (changes); anything else is an error.
