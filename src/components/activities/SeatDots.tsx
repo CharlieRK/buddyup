@@ -3,6 +3,9 @@ export type SeatDotsProps = {
   taken: number;
   /** The viewer holds the first taken seat (shown in the `sun` color). */
   mine?: boolean;
+  /** TODO(#9): red-phase stub for the large detail-page variant. */
+  size?: "sm" | "lg";
+  names?: string[];
 };
 
 type SeatState = "mine" | "taken" | "open";

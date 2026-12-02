@@ -107,3 +107,24 @@ export async function listUpcomingActivities({
     };
   });
 }
+
+// TODO(#9): red-phase stub for the activity detail page.
+export type ActivityDetail = {
+  id: string;
+  title: string;
+  category: CategoryValue;
+  description: string;
+  startTime: Date;
+  location: string;
+  capacity: number;
+  status: "OPEN" | "FULL" | "CANCELLED" | "COMPLETED";
+  host: { id: string; name: string; major: string | null; gradYear: number | null };
+  members: { id: string; name: string }[];
+  memberCount: number;
+  spotsLeft: number;
+  pendingCount: number | null;
+};
+
+export async function getActivityDetail(_viewerId: string, _id: string): Promise<ActivityDetail> {
+  throw new Error("not implemented");
+}
