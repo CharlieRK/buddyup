@@ -39,7 +39,7 @@ two tools never disagree.
 | `npm run format` | Rewrites the whole repository. **Do not run it while the migration below is open**: it would touch files on other people's branches. |
 | `npm run format:check:changed -- --base origin/main` | Checks only the files your branch changes (what CI runs). |
 | `npm run format:changed -- --base origin/main` | Formats only those files. Run it before pushing. |
-| `npm run test:scripts` | Tests for the changed-files script (26 cases). It names the test file directly, because `node --test` exits 0 when a glob matches nothing. |
+| `npm run test:scripts` | Tests for the changed-files script (33 cases). It names the test file directly, because `node --test` exits 0 when a glob matches nothing. |
 
 ## What CI checks now: changed files only (temporary)
 
@@ -62,9 +62,15 @@ The `lint` job runs ESLint, then `scripts/format-check-changed.mjs`:
 - **Settings come from both sides.** The checkout's Prettier settings belong to the PR under review:
   `.prettierrc*`, `.prettierignore`, `.gitignore`, a `prettier` key in any `package.json`, and
   `.editorconfig`, in any directory. A PR could weaken them, for example by ignoring `src/` or
-  setting `requirePragma`. So when the merge base has Prettier settings, the script reads them from
-  git into a temporary directory, and every changed file must pass under **both** the merge base's
-  settings and the PR's. A file that the PR's settings newly ignore is still checked with the merge
+  setting `requirePragma`. Loading a JavaScript config or a plugin also runs the PR's code, which
+  could call `process.exit(0)`. So:
+  1. When the merge base has Prettier settings, the script reads them from git objects into a
+     temporary directory and checks every changed file with them first, in its own process. That
+     process alone decides the exit code.
+  2. The PR's settings are then used in a **child process**. Its report can only add failures. If
+     the child crashes, exits early, or prints an unusable report, the check exits 2.
+
+  Every changed file must pass under **both** the merge base's settings and the PR's. A file that the PR's settings newly ignore is still checked with the merge
   base's settings, and the log lists it. A PR that changes only settings passes. Reformat the code in
   a follow-up PR, after the new settings are on the base branch. The first PR that introduces
   Prettier (this one) has no merge-base settings, and the log says that only its own settings were
@@ -87,6 +93,11 @@ The `lint` job runs ESLint, then `scripts/format-check-changed.mjs`:
 - If the merge base used a JavaScript Prettier config that imports other repository files, reading it
   from the temporary directory fails, and the step exits 2. That fails closed. Today the config is
   JSON.
+- When the merge base has **no** Prettier settings, only the PR's settings are used, in the child
+  process. A PR could then fake its report. That applies only to the PR that introduces Prettier.
+  After this PR is merged, `main` always has settings.
+- The PR controls `package.json` and the lockfile, so it could also install a different `prettier`.
+  That is the same class of risk as editing the workflow.
 
 ### Why not the whole repository yet
 

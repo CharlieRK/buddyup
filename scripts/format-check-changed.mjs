@@ -8,33 +8,29 @@
 //   node scripts/format-check-changed.mjs --base <commit-ish> [--write]
 //
 // Exit codes: 0 every changed file in scope is formatted (or nothing is in scope; the output says
-// so), 1 at least one file needs formatting or cannot be parsed, 2 usage or git error. Errors exit 2,
-// never 0, so a broken base or a shallow clone cannot turn into a green check.
+// so), 1 at least one file needs formatting or cannot be parsed, 2 usage, git or settings error.
+// Errors exit 2, never 0, so a broken base or a shallow clone cannot turn into a green check.
 //
 // Files are classified through Prettier's API rather than passed to the CLI, so a filename is never
 // read as a glob or an option, and every changed file is reported as checked, ignored, unsupported
 // or skipped.
 //
-// Settings: the checkout's Prettier settings (.prettierrc*, .prettierignore, .gitignore, package.json
-// "prettier", .editorconfig) belong to the change under review, so a PR could weaken them and pass.
-// When the merge base has Prettier settings, every changed file must therefore also pass under the
-// merge base's settings, read from git, not from the checkout. A PR that only changes settings still
-// passes; reformat code in a separate PR once the new settings are on the base branch.
+// Two passes, because the checkout's Prettier settings belong to the change under review:
+// 1. Merge-base settings (trusted): read from git objects into a temporary directory and checked in
+//    this process. Runs first, and this process alone decides the exit code.
+// 2. This change's settings: a PR can weaken them, and loading a JS config or a plugin runs PR code
+//    (it could call process.exit(0)). So this pass runs in a child process (--head-worker) whose
+//    report can only add failures. If the child dies or its report is unusable, the check exits 2.
+// A file must pass both. A PR that only changes settings still passes; reformat code in a separate
+// PR once the new settings are on the base branch. When the merge base has no Prettier settings
+// (the PR that introduces Prettier), only pass 2 runs, and the output says so.
 import { spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as prettier from "prettier";
+import { insideDir, parseGitPaths, settingsEntries } from "./lib/git-paths.mjs";
 
 const USAGE = "Usage: node scripts/format-check-changed.mjs --base <commit-ish> [--write]";
 const IGNORE_FILES = [".gitignore", ".prettierignore"];
@@ -45,6 +41,9 @@ const SETTINGS_FILE =
 const PRETTIER_SETTINGS = /(^|\/)(package\.yaml|\.prettierrc(\.[^/]+)?|prettier\.config\.[^/]+|\.prettierignore)$/;
 const HEAD_LABEL = "this change's settings";
 const BASE_LABEL = "the merge base settings";
+const WORKER_FLAG = "--head-worker";
+const WORKER_MARKER = "FORMAT-CHECK-HEAD-RESULT ";
+const SELF = fileURLToPath(import.meta.url);
 
 class UsageError extends Error {}
 
@@ -76,26 +75,6 @@ function gitBytes(args) {
 }
 const gitText = (args) => gitBytes(args).toString("utf8").trim();
 
-// Splits NUL-separated git output. A name that is not valid UTF-8 cannot be passed back to the file
-// system or to Prettier unchanged, so it is an error rather than a silently skipped file.
-export function parseGitPaths(bytes) {
-  const names = [];
-  let start = 0;
-  while (start < bytes.length) {
-    let end = bytes.indexOf(0, start);
-    if (end === -1) end = bytes.length;
-    const raw = bytes.subarray(start, end);
-    start = end + 1;
-    if (raw.length === 0) continue;
-    const name = raw.toString("utf8");
-    if (!Buffer.from(name, "utf8").equals(raw)) {
-      throw new Error(`A changed filename is not valid UTF-8 (${JSON.stringify(name)}), so it cannot be checked.`);
-    }
-    names.push(name);
-  }
-  return names;
-}
-
 function changedFiles(base) {
   process.chdir(gitText(["rev-parse", "--show-toplevel"]));
   let baseSha;
@@ -114,23 +93,20 @@ function changedFiles(base) {
   return { baseSha, mergeBase, files: parseGitPaths(out) };
 }
 
-// Writes the merge base's settings files into a temporary directory, from git objects.
-function baseSettings(mergeBase) {
-  const dir = mkdtempSync(join(tmpdir(), "prettier-base-settings-"));
+// Writes the merge base's settings files into `dir`, from git objects. Returns whether any of them
+// configures Prettier.
+function materializeBaseSettings(mergeBase, dir) {
   let present = false;
-  const entries = gitBytes(["ls-tree", "-r", "-z", "--full-tree", mergeBase]);
-  for (const entry of parseGitPaths(entries)) {
-    const tab = entry.indexOf("\t");
-    const [, type, sha] = entry.slice(0, tab).split(" ");
-    const path = entry.slice(tab + 1);
-    if (type !== "blob" || !SETTINGS_FILE.test(path)) continue;
+  const tree = gitBytes(["ls-tree", "-r", "-z", "--full-tree", mergeBase]);
+  for (const { path, sha } of settingsEntries(tree, SETTINGS_FILE)) {
     const content = gitBytes(["cat-file", "blob", sha]);
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), content);
+    const target = insideDir(dir, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
     if (PRETTIER_SETTINGS.test(path)) present = true;
     else if (basename(path) === "package.json" && hasPrettierKey(content)) present = true;
   }
-  return { dir, present };
+  return present;
 }
 
 function hasPrettierKey(content) {
@@ -142,11 +118,10 @@ function hasPrettierKey(content) {
   }
 }
 
-// Returns the Prettier parser for `path` under one set of settings, or null if ignored/unsupported.
+// Returns { ignored, parser } for `path` under one set of settings.
 async function parserFor(path, ignorePath) {
   const info = await prettier.getFileInfo(path, { ignorePath, resolveConfig: true });
-  if (info.ignored) return { ignored: true, parser: null };
-  return { ignored: false, parser: info.inferredParser };
+  return { ignored: info.ignored, parser: info.ignored ? null : info.inferredParser };
 }
 
 async function optionsFor(configPath, file) {
@@ -154,13 +129,67 @@ async function optionsFor(configPath, file) {
   return { ...config, filepath: file };
 }
 
-// Returns "formatted", "unformatted" or { error }.
-async function check(source, options) {
+const firstLine = (error) => String(error instanceof Error ? error.message : error).split("\n")[0];
+
+// Returns "formatted", "unformatted", "written" or { error }.
+async function checkOrWrite(file, source, options, write) {
   try {
-    return (await prettier.check(source, options)) ? "formatted" : "unformatted";
+    if (!write) return (await prettier.check(source, options)) ? "formatted" : "unformatted";
+    const formatted = await prettier.format(source, options);
+    if (formatted === source) return "formatted";
+    writeFileSync(file, formatted);
+    return "written";
   } catch (error) {
-    return { error: String(error instanceof Error ? error.message : error).split("\n")[0] };
+    return { error: firstLine(error) };
   }
+}
+
+// Child process: checks (or formats) the files from stdin with the checkout's settings and prints
+// one marker line with the results. Runs PR-controlled settings code, so the parent only trusts its
+// report to add failures.
+async function headWorker() {
+  const { files, write } = JSON.parse(readFileSync(0, "utf8"));
+  const results = [];
+  for (const file of files) {
+    const head = await parserFor(file, IGNORE_FILES);
+    if (!head.parser) {
+      results.push({ file, kind: head.ignored ? "ignored" : "unsupported" });
+      continue;
+    }
+    const source = readFileSync(file, "utf8");
+    results.push({
+      file,
+      kind: "checkable",
+      result: await checkOrWrite(file, source, await optionsFor(file, file), write),
+    });
+  }
+  process.stdout.write(`\n${WORKER_MARKER}${JSON.stringify({ results })}\n`);
+  return 0;
+}
+
+// Runs the head worker and returns { results: Map } or { error }.
+function runHeadWorker(files, write) {
+  const r = spawnSync(process.execPath, [SELF, WORKER_FLAG], {
+    input: JSON.stringify({ files, write }),
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 10 * 60 * 1000,
+  });
+  if (r.error) return { error: `the check could not run (${r.error.message})` };
+  if (r.status !== 0) return { error: `the check exited with ${r.status ?? r.signal}` };
+  const reports = r.stdout.split("\n").filter((line) => line.startsWith(WORKER_MARKER));
+  if (reports.length !== 1) return { error: `the check printed ${reports.length} reports instead of 1` };
+  let parsed;
+  try {
+    parsed = JSON.parse(reports[0].slice(WORKER_MARKER.length));
+  } catch {
+    return { error: "the check printed an unreadable report" };
+  }
+  const results = new Map((Array.isArray(parsed?.results) ? parsed.results : []).map((x) => [x?.file, x]));
+  if (results.size !== files.length || files.some((f) => !results.has(f))) {
+    return { error: "the check's report does not cover every changed file" };
+  }
+  return { results };
 }
 
 // GitHub workflow command escaping, so a filename cannot end or inject an annotation.
@@ -172,26 +201,19 @@ const mdName = (file) => `\`${show(file).replace(/`/g, "\\u0060")}\``;
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const { baseSha, mergeBase, files } = changedFiles(opts.base);
-  const settings = baseSettings(mergeBase);
+  const changed = changedFiles(opts.base);
+  const dir = mkdtempSync(join(tmpdir(), "prettier-base-settings-"));
   try {
-    return await run(opts, { baseSha, mergeBase, files }, settings);
+    const present = materializeBaseSettings(changed.mergeBase, dir);
+    return await run(opts, changed, { dir, present });
   } finally {
-    rmSync(settings.dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
 async function run(opts, { baseSha, mergeBase, files }, settings) {
-  const baseIgnore = IGNORE_FILES.map((f) => join(settings.dir, f));
-  const ignored = [];
-  const unsupported = [];
   const skipped = [];
-  const newlyIgnored = [];
-  const written = [];
-  const unformatted = []; // { file, labels }
-  const parseErrors = []; // { file, message }
-  let checked = 0;
-
+  const regular = [];
   for (const file of files) {
     let stat;
     try {
@@ -202,55 +224,61 @@ async function run(opts, { baseSha, mergeBase, files }, settings) {
       throw new Error(`Changed file ${show(file)} is not in the working tree, so it cannot be checked.`);
     }
     // Like the Prettier CLI, never follow a symlink: its target may be outside the repository.
-    if (stat.isSymbolicLink()) {
-      skipped.push({ file, reason: "symlink" });
-      continue;
-    }
-    if (!stat.isFile()) {
-      skipped.push({ file, reason: "not a regular file" });
-      continue;
-    }
+    if (stat.isSymbolicLink()) skipped.push({ file, reason: "symlink" });
+    else if (!stat.isFile()) skipped.push({ file, reason: "not a regular file" });
+    else regular.push(file);
+  }
 
-    const runs = [];
-    const head = await parserFor(file, IGNORE_FILES);
-    if (head.parser) runs.push({ label: HEAD_LABEL, configPath: file });
-    if (settings.present) {
-      const basePath = join(settings.dir, file);
+  // --write formats with this change's settings before the checks (local use only).
+  let head = opts.write && regular.length > 0 ? runHeadWorker(regular, true) : null;
+
+  // Pass 1: merge-base settings, in this process, before any PR settings code runs.
+  const baseResults = new Map();
+  if (settings.present) {
+    const baseIgnore = IGNORE_FILES.map((f) => join(settings.dir, f));
+    for (const file of regular) {
+      const basePath = insideDir(settings.dir, file);
       mkdirSync(dirname(basePath), { recursive: true });
       const base = await parserFor(basePath, baseIgnore);
-      if (base.parser) runs.push({ label: BASE_LABEL, configPath: basePath });
-      if (base.parser && !head.parser) newlyIgnored.push(file);
+      if (!base.parser) continue;
+      const source = readFileSync(file, "utf8");
+      baseResults.set(file, await checkOrWrite(file, source, await optionsFor(basePath, file), false));
     }
-    if (runs.length === 0) {
-      (head.ignored ? ignored : unsupported).push(file);
+  }
+
+  // Pass 2: this change's settings, in a child process.
+  if (!opts.write && regular.length > 0) head = runHeadWorker(regular, false);
+  const headResults = head?.results ?? new Map();
+
+  const ignored = [];
+  const unsupported = [];
+  const newlyIgnored = [];
+  const written = [];
+  const unformatted = []; // { file, labels }
+  const parseErrors = []; // { file, message }
+  let checked = 0;
+  for (const file of regular) {
+    const h = headResults.get(file);
+    const b = baseResults.get(file);
+    const headChecks = h?.kind === "checkable";
+    if (!headChecks && !b) {
+      if (h) (h.kind === "ignored" ? ignored : unsupported).push(file);
       continue;
     }
     checked++;
-
-    let source = readFileSync(file, "utf8");
-    if (opts.write) {
-      // Format with the first applicable settings (the change's own when it checks the file).
-      try {
-        const formatted = await prettier.format(source, await optionsFor(runs[0].configPath, file));
-        if (formatted !== source) {
-          writeFileSync(file, formatted);
-          written.push(file);
-          source = formatted;
-        }
-      } catch {
-        // Reported as a parse error by the check below.
-      }
+    if (b && h && !headChecks) newlyIgnored.push(file);
+    if (h?.result === "written") written.push(file);
+    const labels = [];
+    let parseError;
+    for (const [label, result] of [
+      [HEAD_LABEL, headChecks ? h.result : undefined],
+      [BASE_LABEL, b],
+    ]) {
+      if (result === "unformatted") labels.push(label);
+      else if (result && typeof result === "object" && !parseError) parseError = String(result.error ?? "parse error");
     }
-    const failedUnder = [];
-    for (const { label, configPath } of runs) {
-      const result = await check(source, await optionsFor(configPath, file));
-      if (result === "unformatted") failedUnder.push(label);
-      else if (typeof result === "object") {
-        parseErrors.push({ file, message: result.error });
-        break;
-      }
-    }
-    if (failedUnder.length > 0) unformatted.push({ file, labels: failedUnder });
+    if (parseError) parseErrors.push({ file, message: parseError });
+    else if (labels.length > 0) unformatted.push({ file, labels });
   }
 
   const lines = [];
@@ -263,7 +291,7 @@ async function run(opts, { baseSha, mergeBase, files }, settings) {
   );
   lines.push(`Checked ${checked} of ${files.length} changed file(s).`);
   if (files.length === 0) lines.push("No files changed between the merge base and HEAD.");
-  else if (checked === 0) lines.push("No changed file is in Prettier's scope. Nothing was checked.");
+  else if (checked === 0 && !head?.error) lines.push("No changed file is in Prettier's scope. Nothing was checked.");
   const section = (title, items) => {
     if (items.length === 0) return;
     lines.push(`${title}:`);
@@ -291,7 +319,11 @@ async function run(opts, { baseSha, mergeBase, files }, settings) {
     lines.push(`${unformatted.length} file(s) need formatting. Fix: npm run format:changed -- --base ${opts.base}`);
   }
   if (parseErrors.length > 0) lines.push(`${parseErrors.length} file(s) could not be parsed by Prettier.`);
-  if (failed === 0 && checked > 0) lines.push("All checked files use Prettier code style.");
+  if (head?.error) {
+    lines.push(`${regular.length} file(s) could not be checked with this change's settings: ${head.error}.`);
+    lines.push("Loading this change's Prettier settings failed (a config or plugin that throws or exits?).");
+  }
+  if (failed === 0 && checked > 0 && !head?.error) lines.push("All checked files use Prettier code style.");
   console.log(lines.join("\n"));
 
   if (process.env.GITHUB_ACTIONS === "true") {
@@ -302,6 +334,7 @@ async function run(opts, { baseSha, mergeBase, files }, settings) {
     for (const { file, message } of parseErrors) {
       console.log(`::error file=${escapeProperty(file)},title=Prettier::${escapeData(message)}`);
     }
+    if (head?.error) console.log(`::error title=Prettier::${escapeData(`Settings check failed: ${head.error}`)}`);
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     const md = [
@@ -317,25 +350,24 @@ async function run(opts, { baseSha, mergeBase, files }, settings) {
       `- Ignored: ${ignored.length}, no parser: ${unsupported.length}, skipped: ${skipped.length}, newly ignored by this change: ${newlyIgnored.length}`,
       `- Need formatting: ${unformatted.length}`,
       `- Could not be parsed: ${parseErrors.length}`,
+      ...(head?.error ? [`- **Could not check with this change's settings:** ${escapeData(head.error)}`] : []),
       ...[...unformatted.map((u) => u.file), ...parseErrors.map((p) => p.file)].map((f) => `  - ${mdName(f)}`),
       "",
     ];
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.join("\n"));
   }
+  if (head?.error) return 2;
   return failed > 0 ? 1 : 0;
 }
 
-// Run only as a script, so tests can import parseGitPaths.
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath === fileURLToPath(import.meta.url)) {
-  main().then(
-    (code) => process.exit(code),
-    (error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`format-check-changed: ${message}`);
-      if (error instanceof UsageError) console.error(USAGE);
-      if (process.env.GITHUB_ACTIONS === "true") console.log(`::error title=Prettier::${escapeData(message)}`);
-      process.exit(2);
-    },
-  );
-}
+const entry = process.argv[2] === WORKER_FLAG ? headWorker : main;
+entry().then(
+  (code) => process.exit(code),
+  (error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`format-check-changed: ${message}`);
+    if (error instanceof UsageError) console.error(USAGE);
+    if (process.env.GITHUB_ACTIONS === "true") console.log(`::error title=Prettier::${escapeData(message)}`);
+    process.exit(2);
+  },
+);
