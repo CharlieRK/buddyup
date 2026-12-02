@@ -62,7 +62,9 @@ describe("OpenAPI spec coverage", () => {
 // One block per implemented route and method, read from the handler's own source.
 describe.each(routes.flatMap((route) => route.methods.map((method) => ({ ...route, method: method as HttpMethod }))))(
   "$method $path",
-  ({ method, path: p, source }) => {
+  ({ method, path: p, source: raw }) => {
+    // Match calls in code only: a comment like "no requireUser() here" must not count.
+    const source = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     const op = () => {
       const found = operation(method, p);
       if (!found) throw new Error(`${method.toUpperCase()} ${p} is not documented`);
