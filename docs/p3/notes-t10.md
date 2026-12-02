@@ -60,7 +60,7 @@ All three are admin-only: 401 UNAUTHENTICATED, 403 FORBIDDEN, 429 RATE_LIMITED (
 - Verify that Prisma 7 with `@prisma/adapter-pg` reports serialization failures as **P2034** inside interactive transactions. If it doesn't, conflicts become 500s (still fail closed, with no partial write).
 - Every other writer of `Activity.status` (#8/#9 cancel, edit, complete) must also run Serializable, or removal is not isolated against it.
 - Add **real-database** tests: two admins on one report, remove vs approve-last-spot, suspend vs sign-in. The fakes emulate CAS and rollback but can't prove isolation.
-- Turn on `E2E_DATABASE=1` for `e2e/admin.spec.ts` once seed #20 provides `admin@`, `student@` and `reported@northeastern.edu` (password `Password123!`) plus an open activity report and an open user report. Adjust the seed names if they differ.
+- Turn on `E2E_DATABASE=1` for `e2e/admin.spec.ts` once seed #20 provides `admin@`, `student@` and `reported@northeastern.edu` (password from `E2E_PASSWORD`, the seed account password) plus an open activity report and an open user report. Adjust the seed names if they differ.
 
 ## Known gaps / not done
 
