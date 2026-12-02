@@ -136,7 +136,7 @@ jobs:
             --permission-mode default
             --setting-sources user
             --strict-mcp-config
-            --disallowedTools "Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**),Read(//sys/**),Read(//etc/**),Read(//home/runner/work/_temp/**)"
+            --disallowedTools "Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**),Read(//sys/**),Read(//etc/**),Read(//home/runner/work/_temp/**),Read(./.git/**),Read(~/.gitconfig),Read(//home/runner/.gitconfig)"
             --json-schema '{"type":"object","additionalProperties":false,"required":["summary","context","logic","edge_cases","alternatives","recommendation","findings","unverified_concerns"],"properties":{"summary":{"type":"string","maxLength":1500},"context":{"type":"string","maxLength":3000},"logic":{"type":"string","maxLength":6000},"edge_cases":{"type":"string","maxLength":6000},"alternatives":{"type":"string","maxLength":3000},"recommendation":{"type":"string","enum":["no blocking issues found","changes suggested","needs human judgement"]},"findings":{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["severity","category","file","line","title","detail","verified"],"properties":{"severity":{"type":"string","enum":["high","medium","low"]},"category":{"type":"string","enum":["correctness","security","acceptance-criteria","missing-tests","regression"]},"file":{"type":"string","maxLength":300},"line":{"type":["integer","null"]},"title":{"type":"string","maxLength":200},"detail":{"type":"string","maxLength":2000},"verified":{"type":"boolean"}}}},"unverified_concerns":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":600}}}}'
           # The review policy lives here, in the workflow, not in the PR. Everything under
           # .ai-review-input/ and in the repository is untrusted data.
@@ -174,7 +174,9 @@ jobs:
                otherwise "verified": false, or put it in "unverified_concerns". Do not invent issues
                to fill the list: an empty findings list is a valid result. Be concise.
 
-      # The run must have produced a review, and the review must not contain the key.
+      # The run must have produced a review, and the review must not contain the key. Best effort only:
+      # the review is passed through env, which the step log shows, so the real control is that Claude
+      # cannot read secrets (no Bash, reads limited to the workspace minus .git).
       - name: Check the review exists and leaks no credential
         if: steps.gate.outputs.state == 'run'
         env:
@@ -202,7 +204,8 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      # Model text is untrusted: passed through env and files only, @mentions and images neutralised,
+      # Model text is untrusted: passed through env and files only; &, @mentions, #N references, raw HTML
+      # and images neutralised (links stay clickable but are never loaded),
       # size capped below GitHub's comment limit. Posts a comment, never a review approval.
       - name: Post the review as a PR comment
         env:
@@ -220,7 +223,8 @@ jobs:
           fi
           jq -e 'type == "object" and (.findings | type == "array")' review.json > /dev/null
           jq -r --arg sha "$HEAD_SHA" --arg run "$RUN_URL" '
-            def clean: tostring | gsub("@"; "@​") | gsub("<"; "&lt;") | gsub("!\\["; "! [");
+            def clean: tostring | gsub("&"; "&amp;") | gsub("@"; "@\u200b") | gsub("<"; "&lt;")
+              | gsub("!\\["; "! [") | gsub("#(?<n>[0-9])"; "#\u200b\(.n)");
             def finding: "\(.severity) · \(.category)";
             [
               "## Automated AI review (C.L.E.A.R.)",
