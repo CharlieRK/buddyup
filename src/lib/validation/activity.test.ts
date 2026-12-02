@@ -36,7 +36,8 @@ describe("createActivitySchema", () => {
   });
 
   it("treats the description as optional (US-04 AC1)", () => {
-    const { description: _description, ...withoutDescription } = valid();
+    const withoutDescription: Record<string, unknown> = valid();
+    delete withoutDescription.description;
     expect(createActivitySchema.safeParse(withoutDescription).success).toBe(true);
   });
 
