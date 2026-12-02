@@ -62,7 +62,9 @@ case "$scanner" in
     ;;
 esac
 physical_root=$(pwd -P)
-case "$scanner" in
+# Git for Windows: compare C:\x and C:/x alike.
+scanner_slashed=$(printf '%s' "$scanner" | tr '\134' '/')
+case "$scanner_slashed" in
   "$repo_root"/* | "$physical_root"/*)
     say "commit blocked: refusing to run a Gitleaks binary from inside this repository ($scanner)."
     say "Install it outside the repository (or remove '.' / empty entries from PATH)."
@@ -119,13 +121,19 @@ force_git_config diff.relative false
 force_git_config diff.srcPrefix a/
 force_git_config diff.dstPrefix b/
 force_git_config core.quotePath true
-# Gitleaks does not pass --no-textconv, so replace every configured textconv driver with `cat`.
-textconv_keys=$(git config --name-only --get-regexp '^diff\..*\.textconv$' 2>/dev/null || true)
-while IFS= read -r textconv_key; do
-  if [ -n "$textconv_key" ]; then force_git_config "$textconv_key" cat; fi
-done <<TEXTCONV_KEYS
-$textconv_keys
-TEXTCONV_KEYS
+# A global attributes file could mark text files `-diff`/`binary`, which hides them from the diff.
+force_git_config core.attributesFile /dev/null
+# Gitleaks does not pass --no-textconv: replace every configured textconv driver with `cat`, and
+# undo every diff driver that declares files binary.
+driver_keys=$(git config --name-only --get-regexp '^diff\..*\.(textconv|binary)$' 2>/dev/null || true)
+while IFS= read -r driver_key; do
+  case "$driver_key" in
+    *.textconv) force_git_config "$driver_key" cat ;;
+    *.binary) force_git_config "$driver_key" false ;;
+  esac
+done <<DRIVER_KEYS
+$driver_keys
+DRIVER_KEYS
 GIT_CONFIG_COUNT=$config_index
 export GIT_CONFIG_COUNT
 if [ "$(git config --get color.diff)" != never ]; then
@@ -142,6 +150,15 @@ diff_status=$?
 if [ "$diff_status" -gt 1 ]; then
   say "commit blocked: git could not read the staged changes (exit $diff_status); nothing was scanned."
   exit 1
+fi
+
+# Staged files git still treats as binary (real binaries, or a tracked/.git/info attributes rule)
+# are not scanned. Say so instead of staying silent.
+tab=$(printf '\t')
+binary_files=$(git diff --cached --no-ext-diff --numstat | sed -n "s/^-$tab-$tab//p")
+if [ -n "$binary_files" ]; then
+  say "note: staged files treated as binary are not scanned for secrets:"
+  printf '%s\n' "$binary_files" | sed 's/^/pre-commit:   /' >&2
 fi
 
 "$scanner" git --pre-commit --staged \

@@ -353,6 +353,17 @@ commit_as "attributes file" GITLEAKS_BIN="$REAL_SCANNER"
 check "git commit exits non-zero" test "$RC" -ne 0
 check "no commit was created" same "$(head_sha)" "$before"
 
+begin_case "G. staged binary files are named as not scanned, and a clean commit still succeeds"
+new_repo binary-note
+printf 'PNG\000\001\002' > "$REPO/logo.png"
+git -C "$REPO" add logo.png
+before=$(head_sha)
+commit_as "binary" GITLEAKS_BIN="$REAL_SCANNER"
+check "git commit exits 0" same "$RC" 0
+check "a new commit exists" test "$(head_sha)" != "$before"
+check "output names the unscanned binary file" out_has "logo.png"
+check "output says binary files are not scanned" out_has "not scanned"
+
 begin_case "G. GITLEAKS_CONFIG_TOML with an empty rule set does not override .gitleaks.toml"
 new_repo env-config
 printf 'secret=%s\n' "$CANARY" > "$REPO/leak.txt"
