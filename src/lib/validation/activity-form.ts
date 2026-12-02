@@ -20,7 +20,9 @@ export type ActivityFormField =
   | "location"
   | "capacity";
 
-export type ActivityFormErrors = Partial<Record<ActivityFormField, string>>;
+// "date" and "time" are form-only: the API only knows startTime, but the form has two inputs and
+// a missing one must be flagged on its own input, not on its neighbour.
+export type ActivityFormErrors = Partial<Record<ActivityFormField | "date" | "time", string>>;
 
 export type ActivityFormResult =
   | { success: true; data: CreateActivityInput }
@@ -59,8 +61,17 @@ export function validateActivityForm(values: ActivityFormValues): ActivityFormRe
 
   return {
     success: false,
-    errors: apiFieldsToFormErrors(z.flattenError(parsed.error).fieldErrors),
+    errors: placeStartTimeError(values, apiFieldsToFormErrors(z.flattenError(parsed.error).fieldErrors)),
   };
+}
+
+// See the MCP check in #7: an empty date must not be reported on the Time field.
+function placeStartTimeError(values: ActivityFormValues, errors: ActivityFormErrors): ActivityFormErrors {
+  if (values.date !== "" && values.time !== "") return errors;
+  const placed: ActivityFormErrors = { ...errors, startTime: undefined };
+  if (values.date === "") placed.date = "Pick a date.";
+  if (values.time === "") placed.time = "Pick a time.";
+  return placed;
 }
 
 // Keeps the first message of each field the form knows about.

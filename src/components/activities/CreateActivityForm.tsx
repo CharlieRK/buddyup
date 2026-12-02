@@ -51,9 +51,12 @@ export function CreateActivityForm() {
 
   function update<K extends keyof ActivityFormValues>(key: K, value: ActivityFormValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
-    // Editing a field clears its own error; the date and time share the start time error.
-    const field: ActivityFormField = key === "date" || key === "time" ? "startTime" : (key as ActivityFormField);
-    setErrors((current) => ({ ...current, [field]: undefined }));
+    // Editing a field clears its own error; the date and time also share the start time error.
+    if (key === "date" || key === "time") {
+      setErrors((current) => ({ ...current, [key]: undefined, startTime: undefined }));
+      return;
+    }
+    setErrors((current) => ({ ...current, [key as ActivityFormField]: undefined }));
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -153,6 +156,7 @@ export function CreateActivityForm() {
             type="date"
             value={values.date}
             onChange={(event) => update("date", event.target.value)}
+            error={errors.date}
           />
           <Field
             label="Time"
@@ -160,7 +164,7 @@ export function CreateActivityForm() {
             type="time"
             value={values.time}
             onChange={(event) => update("time", event.target.value)}
-            error={errors.startTime}
+            error={errors.time ?? errors.startTime}
           />
         </div>
 
