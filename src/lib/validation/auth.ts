@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { displayText } from "@/lib/validation/text";
 import { exceedsPasswordByteLimit, PASSWORD_MAX_BYTES } from "@/lib/auth/password-policy";
 
 // Re-exported so existing imports of the limit from this module keep working.
@@ -11,11 +12,11 @@ export const NAME_MAX_LENGTH = 60;
 export const EMAIL_MAX_LENGTH = 254;
 
 export const signupSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter your name.")
-    .max(NAME_MAX_LENGTH, `Use ${NAME_MAX_LENGTH} characters or fewer.`),
+  // Same character rule as the profile (lib/validation/text.ts), so a name accepted at sign-up can
+  // always be saved again from the profile page, and the reverse (#41 review).
+  name: displayText((text) =>
+    text.min(1, "Enter your name.").max(NAME_MAX_LENGTH, `Use ${NAME_MAX_LENGTH} characters or fewer.`),
+  ),
   // The domain check runs on the normalized (trimmed, lowercased) value. A
   // suffix match on "@northeastern.edu" rejects subdomains and look-alikes.
   email: z

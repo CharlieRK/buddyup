@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { displayText } from "@/lib/validation/text";
 
 export const PROFILE_NAME_MAX_LENGTH = 60;
 export const PROFILE_MAJOR_MAX_LENGTH = 60;
@@ -7,21 +8,6 @@ export const INTEREST_MAX_LENGTH = 24;
 export const GRAD_YEAR_SPAN = 6;
 // Bounds the work done before dedupe; a real form never sends more than MAX_INTERESTS.
 const MAX_RAW_INTERESTS = 20;
-
-const NO_CONTROL_CHARACTERS = "Remove line breaks and special characters.";
-
-// Other students see these strings, so control characters (Cc: C0, DEL, C1) and invisible format
-// characters (Cf: bidi overrides, zero-width, BOM) are rejected to prevent spoofed names and tags.
-const INVISIBLE_OR_CONTROL = /[\p{Cc}\p{Cf}]/u;
-
-function hasNoControlCharacters(value: string): boolean {
-  return !INVISIBLE_OR_CONTROL.test(value);
-}
-
-// NFKC folds lookalike compatibility forms (e.g. fullwidth letters) before trimming and dedupe.
-function normalize(value: string): string {
-  return value.normalize("NFKC");
-}
 
 function dedupeCaseInsensitive(tags: string[]): string[] {
   const seen = new Set<string>();
@@ -33,16 +19,7 @@ function dedupeCaseInsensitive(tags: string[]): string[] {
   });
 }
 
-// NFKC first, then the control check (before trim(), which would silently strip a BOM), then
-// trim. Returns the inner string schema so callers add their own length rules.
-function profileText(rules: (text: z.ZodString) => z.ZodString) {
-  return z
-    .string()
-    .transform(normalize)
-    .pipe(rules(z.string().refine(hasNoControlCharacters, NO_CONTROL_CHARACTERS).trim()));
-}
-
-const interestSchema = profileText((text) =>
+const interestSchema = displayText((text) =>
   text
     .min(1, "Interests can't be empty.")
     .max(INTEREST_MAX_LENGTH, `Keep each interest to ${INTEREST_MAX_LENGTH} characters or fewer.`),
@@ -57,12 +34,12 @@ export function updateProfileSchemaFor(currentYear: number) {
 
   return z
     .strictObject({
-      name: profileText((text) =>
+      name: displayText((text) =>
         text
           .min(1, "Add your name.")
           .max(PROFILE_NAME_MAX_LENGTH, `Use ${PROFILE_NAME_MAX_LENGTH} characters or fewer.`),
       ).optional(),
-      major: profileText((text) =>
+      major: displayText((text) =>
         text.max(PROFILE_MAJOR_MAX_LENGTH, `Use ${PROFILE_MAJOR_MAX_LENGTH} characters or fewer.`),
       )
         .transform((value) => (value === "" ? null : value))
