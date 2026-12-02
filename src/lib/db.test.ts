@@ -1,8 +1,15 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "@/generated/prisma/client";
 
 const TEST_URL = "postgresql://user:pass@localhost:5432/buddyup_unit";
+
+// Prisma 7's constructor returns a proxy, so `instanceof PrismaClient` is false for a real client,
+// and printing a client in a failure message overflows the stack. Check the shape with booleans.
+function isPrismaClient(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const client = value as { $connect?: unknown; user?: { findMany?: unknown } };
+  return typeof client.$connect === "function" && typeof client.user?.findMany === "function";
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -15,7 +22,7 @@ describe("createPrismaClient (#1)", () => {
 
     const client = createPrismaClient(TEST_URL);
 
-    expect(client).toBeInstanceOf(PrismaClient);
+    expect(isPrismaClient(client)).toBe(true);
   });
 
   it("refuses to start without a connection string and says how to fix it (#1 AC2)", async () => {
@@ -43,7 +50,7 @@ describe("db (#1 AC4)", () => {
     vi.resetModules();
     const second = (await import("@/lib/db")).db;
 
-    expect(first).toBeInstanceOf(PrismaClient);
-    expect(second).toBe(first);
+    expect(isPrismaClient(first)).toBe(true);
+    expect(second === first).toBe(true);
   });
 });
