@@ -93,7 +93,9 @@ GitHub token (never commit it, never paste it into Claude Code or a channel):
    (read and write), Contents (read). Metadata (read) is added automatically.
    If you can't select `CharlieRK/buddyup` (fine-grained tokens may not reach another user's repository),
    stop and ask your partner before using a broader token.
-3. Add `export GITHUB_PAT="<token>"` to `~/.zshrc` (or your shell profile), then open a new terminal.
+3. Store it as an environment variable, then open a new terminal:
+   - macOS / Linux: add `export GITHUB_PAT="<token>"` to `~/.zshrc` (or your shell profile).
+   - Windows (PowerShell): `[Environment]::SetEnvironmentVariable("GITHUB_PAT", "<token>", "User")`.
 4. Start `claude` in the repo. It asks you to approve the project's MCP servers the first time; approve
    `github` and `playwright`. Check with `/mcp` or `claude mcp list`.
 
