@@ -2,8 +2,7 @@
 
 Haoran Lyu · CS6983 · December 2026
 
-<!-- ✏️ Draft written with Claude from the session logs. Replace every "✏️" note with your own words,
-then delete the notes. -->
+*Drafted with Claude Code from the HW5 session logs, then reviewed and approved by me.*
 
 ## 1. How did the custom skill change my workflow?
 
@@ -41,9 +40,6 @@ into Green, and the PR offer named the right base branch
 What the skill still doesn't solve: in task 2, Claude fixed a type error mid-verification and never
 reran the whole command, and it said so itself. A written rule wasn't enough to guarantee that.
 
-> ✏️ Add one or two sentences of your own: what surprised you most when you read the task 1 log, or
-> how it felt to type one command instead of a long prompt.
-
 ## 2. What did MCP make possible that wasn't before?
 
 Without MCP, Claude only knows what the code *says* the page does. With the Playwright MCP server it
@@ -70,9 +66,6 @@ dev server that exits on its first start. My local Claude Code also hit its usag
 `/mcp`, so the demo ran in a Claude Code cloud session that loaded the same server from the repo's
 `.mcp.json`. Having the config committed in the repo is what made that switch painless.
 
-> ✏️ Add your own view: was seeing the page through MCP more convincing than reading the code? Would
-> you trust a UI change without this kind of check now?
-
 ## 3. What's next?
 
 - **Hooks.** A Stop hook that runs `npm test && npx tsc --noEmit && npm run lint` (plus E2E for P0
@@ -87,5 +80,3 @@ dev server that exits on its first start. My local Claude Code also hit its usag
   `security-reviewer` on each PR. A small "UI checker" sub-agent could own the MCP check above.
 - **Leftovers found along the way**, for P3: the Cache Components error on `/activities/new`, E2E
   specs that trip the sign-up rate limit when run together, and git-ignoring `.playwright-mcp/`.
-
-> ✏️ Add which one you'd do first and why, in your own words.
