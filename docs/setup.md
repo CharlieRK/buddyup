@@ -60,6 +60,16 @@ After pulling new migrations, apply them to your dev database:
 npm run db:migrate
 ```
 
+Fill it with demo data (#20). Set `SEED_PASSWORD` in `.env` first (at least 8 characters), then:
+
+```bash
+npm run db:seed
+```
+
+The demo accounts are listed in `README.md` ("Demo data"). The seed is safe to run again, and it is
+how you reset the demo accounts after an E2E run. For the database E2E scenarios, set
+`E2E_DATABASE=1` and `E2E_PASSWORD` (the same value as the seed password).
+
 To change the schema, edit `prisma/schema.prisma` and run
 `npm run db:migrate -- --name <what-changed>`. Never edit a migration that is already on `main`.
 

@@ -1,5 +1,27 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Demo data (development and previews only)
+
+`npm run db:seed` fills the database from `DATABASE_URL` with demo data: 1 admin, 9 students, 10
+activities across every category, join requests, chat messages and reports. It is safe to run again:
+seed rows are reset to their seeded state, and data created by other accounts is left alone. It
+refuses to run without `SEED_PASSWORD` (or `E2E_PASSWORD`) and when `VERCEL_ENV=production`.
+
+All demo accounts share the password you put in `SEED_PASSWORD`. It is never stored in the
+repository. Don't use a password you use anywhere else.
+
+| Account | Role / state | Use it to |
+|---|---|---|
+| `admin@northeastern.edu` | admin | open `/admin`, resolve the two open reports |
+| `student@northeastern.edu` | student | join activities, edit a profile, see the 403 on `/admin` |
+| `maya.chen@northeastern.edu` (id `seed-host`) | student, hosts 2 activities | manage pending requests on "CS 3000 problem set study group" |
+| `reported@northeastern.edu` | student, has an open user report | get suspended by the admin |
+| `suspended@northeastern.edu` | suspended | see the "account is suspended" login message |
+
+Other students: `priya.patel@`, `leo.martinez@`, `jordan.kim@`, `amara.okafor@` and
+`ethan.nguyen@northeastern.edu`. The activity `/activities/seeded-activity` (pickup basketball) is
+open with spots left; "Ramen run in Chinatown" is full; "Organic chem midterm review" is cancelled.
+
 ## Getting Started
 
 First, run the development server:
