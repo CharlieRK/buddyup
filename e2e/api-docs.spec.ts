@@ -54,6 +54,8 @@ test.describe("Swagger UI (#18 AC2)", () => {
     await expect(details.getByRole("cell", { name: "401" })).toBeVisible();
 
     // The responses table is wider than a phone: it scrolls inside the panel, not the page.
+    // Checked at 360px, the narrowest width the app supports (AGENTS.md 5.2).
+    await page.setViewportSize({ width: 360, height: 800 });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
