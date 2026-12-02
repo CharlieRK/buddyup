@@ -39,7 +39,7 @@ two tools never disagree.
 | `npm run format` | Rewrites the whole repository. **Do not run it while the migration below is open**: it would touch files on other people's branches. |
 | `npm run format:check:changed -- --base origin/main` | Checks only the files your branch changes (what CI runs). |
 | `npm run format:changed -- --base origin/main` | Formats only those files. Run it before pushing. |
-| `npm run test:scripts` | Tests for the changed-files script (33 cases). It names the test file directly, because `node --test` exits 0 when a glob matches nothing. |
+| `npm run test:scripts` | Tests for the changed-files script (36 cases). It names the test file directly, because `node --test` exits 0 when a glob matches nothing. |
 
 ## What CI checks now: changed files only (temporary)
 
@@ -68,7 +68,14 @@ The `lint` job runs ESLint, then `scripts/format-check-changed.mjs`:
      temporary directory and checks every changed file with them first, in its own process. That
      process alone decides the exit code.
   2. The PR's settings are then used in a **child process**. Its report can only add failures. If
-     the child crashes, exits early, or prints an unusable report, the check exits 2.
+     the child crashes, exits early, or prints an unusable report, the check exits 2. The child gets
+     no `GITHUB_*`, `ACTIONS_*`, `RUNNER_*` or `INPUT_*` variables, so it cannot write the step
+     summary or set variables for later steps.
+  3. The merge-base pass only uses config files inside its temporary directory. If Prettier would
+     pick up a config from a directory above it, the check exits 2. A `.git` marker stops the
+     `.editorconfig` search there.
+  4. `--write` is for local use and is not a gate. It formats with the PR's settings before the
+     temporary directory exists.
 
   Every changed file must pass under **both** the merge base's settings and the PR's. A file that the PR's settings newly ignore is still checked with the merge
   base's settings, and the log lists it. A PR that changes only settings passes. Reformat the code in

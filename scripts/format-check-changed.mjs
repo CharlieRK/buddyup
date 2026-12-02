@@ -25,9 +25,18 @@
 // PR once the new settings are on the base branch. When the merge base has no Prettier settings
 // (the PR that introduces Prettier), only pass 2 runs, and the output says so.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as prettier from "prettier";
 import { insideDir, parseGitPaths, settingsEntries } from "./lib/git-paths.mjs";
@@ -124,6 +133,17 @@ async function parserFor(path, ignorePath) {
   return { ignored: info.ignored, parser: info.ignored ? null : info.inferredParser };
 }
 
+// For the merge-base pass: the config Prettier would use must come from the temporary directory,
+// never from a directory above it (where anything could have been placed, e.g. by install scripts).
+async function assertBaseConfigInside(dir, basePath) {
+  const found = await prettier.resolveConfigFile(basePath);
+  if (!found) return;
+  const rel = relative(realpathSync(dir), realpathSync(found));
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`Prettier found a config file outside the merge base settings: ${JSON.stringify(found)}.`);
+  }
+}
+
 async function optionsFor(configPath, file) {
   const config = (await prettier.resolveConfig(configPath, { editorconfig: true })) ?? {};
   return { ...config, filepath: file };
@@ -169,7 +189,13 @@ async function headWorker() {
 
 // Runs the head worker and returns { results: Map } or { error }.
 function runHeadWorker(files, write) {
+  // The child runs PR code: give it no GitHub Actions variables (step summary, env and output
+  // files, tokens), so it cannot forge the summary or set variables for later steps.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^(GITHUB_|ACTIONS_|RUNNER_|INPUT_)/.test(key)),
+  );
   const r = spawnSync(process.execPath, [SELF, WORKER_FLAG], {
+    env,
     input: JSON.stringify({ files, write }),
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -202,16 +228,22 @@ const mdName = (file) => `\`${show(file).replace(/`/g, "\\u0060")}\``;
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const changed = changedFiles(opts.base);
+  const { regular, skipped } = regularFiles(changed.files);
+  // --write (local use, not a gate) formats with this change's settings first. It runs before the
+  // temporary directory exists, so PR code cannot plant settings in it.
+  const written = opts.write && regular.length > 0 ? runHeadWorker(regular, true) : null;
   const dir = mkdtempSync(join(tmpdir(), "prettier-base-settings-"));
   try {
+    // A .git marker stops Prettier's .editorconfig search at the temporary directory.
+    mkdirSync(join(dir, ".git"));
     const present = materializeBaseSettings(changed.mergeBase, dir);
-    return await run(opts, changed, { dir, present });
+    return await run(opts, changed, { dir, present }, { regular, skipped, written });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-async function run(opts, { baseSha, mergeBase, files }, settings) {
+function regularFiles(files) {
   const skipped = [];
   const regular = [];
   for (const file of files) {
@@ -228,9 +260,11 @@ async function run(opts, { baseSha, mergeBase, files }, settings) {
     else if (!stat.isFile()) skipped.push({ file, reason: "not a regular file" });
     else regular.push(file);
   }
+  return { regular, skipped };
+}
 
-  // --write formats with this change's settings before the checks (local use only).
-  let head = opts.write && regular.length > 0 ? runHeadWorker(regular, true) : null;
+async function run(opts, { baseSha, mergeBase, files }, settings, { regular, skipped, written: writeRun }) {
+  let head = writeRun;
 
   // Pass 1: merge-base settings, in this process, before any PR settings code runs.
   const baseResults = new Map();
@@ -239,6 +273,7 @@ async function run(opts, { baseSha, mergeBase, files }, settings) {
     for (const file of regular) {
       const basePath = insideDir(settings.dir, file);
       mkdirSync(dirname(basePath), { recursive: true });
+      await assertBaseConfigInside(settings.dir, basePath);
       const base = await parserFor(basePath, baseIgnore);
       if (!base.parser) continue;
       const source = readFileSync(file, "utf8");

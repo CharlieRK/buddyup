@@ -437,7 +437,20 @@ test("the PR-settings child does not get GITHUB_* variables (cannot write the st
 });
 
 test("a Prettier config above the temporary settings directory makes the check fail closed", (t) => {
-  const { root, base } = makeRepo(t);
+  // The merge base has settings (.prettierignore) but no config file of its own, so Prettier's
+  // search for one would walk up past the temporary directory.
+  const root = mkdtempSync(join(tmpdir(), "fmt-noconfig-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, "init", "-q", "-b", "main");
+  git(root, "config", "user.email", "test@example.invalid");
+  git(root, "config", "user.name", "Format Test");
+  git(root, "config", "core.hooksPath", "/dev/null");
+  cpSync(join(REPO, ".prettierignore"), join(root, ".prettierignore"));
+  write(root, "src/base.ts", GOOD);
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "base");
+  const base = git(root, "rev-parse", "HEAD");
+  git(root, "checkout", "-q", "-b", "feature");
   commit(root, { "src/bad.ts": BAD });
   const parent = mkdtempSync(join(tmpdir(), "fmt-tmpparent-"));
   t.after(() => rmSync(parent, { recursive: true, force: true }));

@@ -1,5 +1,5 @@
 // Helpers for scripts/format-check-changed.mjs that have no side effects, so tests can import them.
-import { isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 // Splits NUL-separated git output. A name that is not valid UTF-8 cannot be passed back to the file
 // system or to Prettier unchanged, so it is an error rather than a silently skipped file.
@@ -38,7 +38,7 @@ export function settingsEntries(bytes, pattern) {
 export function insideDir(dir, path) {
   const target = resolve(dir, path);
   const rel = relative(resolve(dir), target);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel) || isAbsolute(path)) {
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) || isAbsolute(path)) {
     throw new Error(`Refusing to write ${JSON.stringify(path)} outside the temporary settings directory.`);
   }
   return target;
