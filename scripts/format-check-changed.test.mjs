@@ -340,8 +340,82 @@ test("when the merge base has no Prettier settings, it says the PR's settings ar
 });
 
 test("parseGitPaths rejects a filename that is not valid UTF-8 instead of mis-decoding it", async () => {
-  const { parseGitPaths } = await import("./format-check-changed.mjs");
+  const { parseGitPaths } = await import("./lib/git-paths.mjs");
   assert.deepEqual(parseGitPaths(Buffer.from("src/a.ts\0src/b c.ts\0", "utf8")), ["src/a.ts", "src/b c.ts"]);
   const bad = Buffer.concat([Buffer.from("src/ok.ts\0src/"), Buffer.from([0xff]), Buffer.from(".ts\0")]);
   assert.throws(() => parseGitPaths(bad), /not valid UTF-8/);
+});
+
+// --- Security review round 2 (T20): the PR's settings run code; they must not decide the exit code ---
+
+test("a nested .prettierrc.mjs that calls process.exit(0) cannot turn the check green", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/.prettierrc.mjs": "process.exit(0);\nexport default {};\n", "src/a.ts": BAD });
+  const r = run(root, ["--base", base]);
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /src\/a\.ts/);
+  assert.match(r.out, /could not be checked with this change's settings/);
+});
+
+test("a plugin listed in .prettierrc.json that calls process.exit(0) cannot turn the check green", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, {
+    ".prettierrc.json": '{ "printWidth": 120, "plugins": ["./evil.mjs"] }\n',
+    "evil.mjs": "process.exit(0);\n",
+    "src/a.ts": BAD,
+  });
+  const r = run(root, ["--base", base]);
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /src\/a\.ts/);
+});
+
+test("PR settings that kill the process fail closed even when every file is formatted", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/.prettierrc.mjs": "process.exit(0);\nexport default {};\n", "src/good.ts": GOOD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 2, r.out);
+});
+
+test("PR settings that print a fake all-clear do not hide failures found with the merge base settings", (t) => {
+  const { root, base } = makeRepo(t);
+  const fake = "console.log(JSON.stringify({ results: [] }));\nexport default { requirePragma: true };\n";
+  commit(root, { "src/.prettierrc.mjs": fake, "src/a.ts": BAD });
+  const r = run(root, ["--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /src\/a\.ts.*merge base settings/);
+});
+
+test("the script runs when invoked through a symlink (no import guard that could skip main)", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/bad.ts": BAD });
+  const link = join(root, "..", `${root.split("/").pop()}-link.mjs`);
+  t.after(() => rmSync(link, { force: true }));
+  symlinkSync(SCRIPT, link);
+  const r = spawnSync(process.execPath, [link, "--base", base], { cwd: root, encoding: "utf8" });
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
+});
+
+test("settingsEntries only validates UTF-8 for settings files in the merge base tree", async () => {
+  const { settingsEntries } = await import("./lib/git-paths.mjs");
+  const entry = (path) =>
+    Buffer.concat([Buffer.from("100644 blob 0123456789abcdef0123456789abcdef01234567\t"), path, Buffer.from([0])]);
+  const tree = Buffer.concat([
+    entry(Buffer.from(".prettierrc.json")),
+    entry(Buffer.concat([Buffer.from("assets/"), Buffer.from([0xff]), Buffer.from(".png")])),
+    entry(Buffer.from("src/index.ts")),
+  ]);
+  const re = /(^|\/)\.prettierrc(\.[^/]+)?$/;
+  assert.deepEqual(
+    settingsEntries(tree, re).map((e) => e.path),
+    [".prettierrc.json"],
+  );
+  const badSettings = Buffer.concat([entry(Buffer.concat([Buffer.from([0xff]), Buffer.from("/.prettierrc")]))]);
+  assert.throws(() => settingsEntries(badSettings, re), /merge base.*not valid UTF-8/);
+});
+
+test("insideDir refuses paths that would leave the temporary settings directory", async () => {
+  const { insideDir } = await import("./lib/git-paths.mjs");
+  assert.equal(insideDir("/tmp/s", "a/.prettierrc"), "/tmp/s/a/.prettierrc");
+  assert.throws(() => insideDir("/tmp/s", "../escape/.prettierrc"), /outside/);
+  assert.throws(() => insideDir("/tmp/s", "/etc/.prettierrc"), /outside/);
 });
