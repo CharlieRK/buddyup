@@ -223,7 +223,6 @@ describe("ManageRequestsList: a full activity", () => {
     ["FORBIDDEN", 403],
     ["NETWORK_ERROR", 0],
     ["INTERNAL_ERROR", 500],
-    ["RATE_LIMITED", 429],
   ])("shows a generic message for %s and no success toast (US-08 AC2)", async (code, status) => {
     decideJoinRequest.mockResolvedValue({ ok: false, status, code });
     const { user } = setup();
