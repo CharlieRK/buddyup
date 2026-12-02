@@ -38,12 +38,5 @@ export function displayText(rules: (text: z.ZodString) => z.ZodString = (text) =
   return z
     .string()
     .transform((value) => value.normalize("NFKC"))
-    .pipe(
-      rules(
-        z
-          .string()
-          .refine(hasNoControlCharacters, NO_CONTROL_CHARACTERS)
-          .overwrite(trimEdges),
-      ),
-    );
+    .pipe(rules(z.string().refine(hasNoControlCharacters, NO_CONTROL_CHARACTERS).overwrite(trimEdges)));
 }
