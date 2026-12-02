@@ -23,7 +23,8 @@ export const HOST_LIST_RATE_LIMIT = { limit: 120, windowMs: 10 * 60 * 1000 };
 // transaction as the insert or reopen, so two simultaneous requests cannot both take the last slot).
 export const MAX_PENDING_REQUESTS = 20;
 
-// Serializable transactions can fail with Prisma P2034 when they conflict; they are retried this
+// Serializable transactions can fail with a serialization conflict (Prisma P2034, or the pg
+// adapter's TransactionWriteConflict; see serializable.ts); they are retried this
 // many times in total before the caller gets 409 CONCURRENT_UPDATE.
 export const MAX_SERIALIZATION_ATTEMPTS = 3;
 

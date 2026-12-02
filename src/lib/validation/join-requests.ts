@@ -14,8 +14,8 @@ export const createJoinRequestSchema = z.object({
 
 export type CreateJoinRequestInput = z.infer<typeof createJoinRequestSchema>;
 
-// WITHDRAWN is the requester's action. APPROVED and DECLINED are the host's (issue #11) and are
-// parsed here so the same route can grow into them; the service refuses them until then.
+// WITHDRAWN is the requester's action; APPROVED and DECLINED are the host's (issue #11). The
+// service decides who may make each change (REQUEST_TRANSITIONS in services/join-requests.ts).
 export const updateJoinRequestSchema = z.object({
   status: z.enum(["WITHDRAWN", "APPROVED", "DECLINED"]),
 });

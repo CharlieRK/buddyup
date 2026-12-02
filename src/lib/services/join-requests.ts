@@ -10,6 +10,7 @@ import {
   type RequestStatus,
 } from "@/lib/services/join-request-store";
 import { MAX_PENDING_REQUESTS, MAX_SERIALIZATION_ATTEMPTS } from "@/lib/services/join-request-policy";
+import { isSerializationFailure } from "@/lib/services/serializable";
 import type { CreateJoinRequestInput } from "@/lib/validation/join-requests";
 
 export type JoinRequestDto = {
@@ -54,12 +55,9 @@ type NextStatus = keyof typeof REQUEST_TRANSITIONS;
 const READ_COMMITTED = { isolation: "ReadCommitted" } as const;
 const SERIALIZABLE = { isolation: "Serializable" } as const;
 
-function isSerializationFailure(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
-}
-
 // Runs a Serializable transaction, retrying a bounded number of times when Postgres reports a
-// serialization conflict (P2034). Each attempt re-reads everything, so it sees the winner's state.
+// serialization conflict (P2034, or the pg adapter's TransactionWriteConflict; see serializable.ts).
+// Each attempt re-reads everything, so it sees the winner's state.
 async function runSerializable<T>(
   store: JoinRequestStore,
   fn: (tx: JoinRequestTx) => Promise<T>,
@@ -132,6 +130,9 @@ export async function requestToJoin(
       // duplicate (DECLINED is final).
       if (existing && existing.status !== "WITHDRAWN") throw duplicateRequest();
 
+      // TODO(#10): an OPEN activity whose startTime has passed still accepts requests through the
+      // API (Explore hides it; nothing sets COMPLETED yet). #10's criteria only require refusing
+      // own, full and cancelled activities, so the rule waits for whoever adds "complete".
       if (isClosed(activity)) throw new HttpError(409, "INVALID_STATE", "This activity is closed.");
       if (isFull(activity)) throw new HttpError(409, "ACTIVITY_FULL", "This activity is full.");
 
