@@ -19,6 +19,7 @@ limitation** (known weakness, acceptable only for the course demo, must be fixed
 | 3 | CodeQL SAST (`javascript-typescript`, `security-extended`) | `.github/workflows/codeql.yml` job `codeql (javascript-typescript)` | every PR, push to `main`, weekly | the analysis itself fails (it does **not** fail on alerts) | the ruleset requires code scanning results (below) |
 | 4 | `security-reviewer` sub-agent | `.claude/agents/security-reviewer.md` | every PR, run by a person | n/a (not a CI job) | **manual gate**: not enforced by GitHub; the reviewer checks that the comment exists and its high findings are fixed. Open high/critical items from sections 3-4 are always repeated in its output ("Known unresolved high/critical"): documenting a finding does not resolve it |
 | 5 | GitHub secret scanning + push protection | repository settings | every push | push protection rejects a push with a detected secret | always, once enabled |
+| 6 | Local pre-commit Gitleaks hook | `.githooks/pre-commit`, same `.gitleaks.toml` | every `git commit` on a clone that enabled it (1.5) | n/a (local): rejects the commit on a finding, a scanner error, or a missing / unsupported Gitleaks | nothing on GitHub: it can be skipped (`--no-verify`) or never enabled, so gates 1 and 5 stay required |
 
 Gate 2 is red today: see section 4. It is meant to stay red until the dependencies are fixed; it is
 not to be made green by suppressing advisories, `|| true`, or lowering the level.
@@ -63,6 +64,117 @@ The security jobs pin actions to full commit SHAs, verified against the official
 `github/codeql-action` v4.39.5); the Gitleaks CLI version is pinned (`8.30.1`). Stages 1-6 still use
 major tags (follow-up). Workflows default to `permissions: contents: read`; only CodeQL gets
 `security-events: write`.
+
+### 1.5 Local pre-commit secret scan (gate 6)
+
+Gate 1 finds a secret only after it has been pushed, when it is already in the remote history and
+must be rotated. Gate 6 stops it before the commit exists. Both use the same `.gitleaks.toml`.
+
+**What the hook does.** `.githooks/pre-commit` runs
+`gitleaks git --pre-commit --staged --config <repo>/.gitleaks.toml --redact --verbose --exit-code 99`
+from the repository root. That scans the staged diff (the index) only: unstaged edits and
+untracked files are not part of the commit and are not scanned; a staged secret is blocked even if
+the working copy no longer contains it. Findings print rule, file and line with the value shown as
+`REDACTED`. The hook only reads: it never runs `git add`, `git stash` or edits files.
+
+| Situation | Result |
+|---|---|
+| No finding | commit proceeds; prints `Gitleaks <version>: no secrets found in staged changes.` |
+| Finding (Gitleaks exit 99) | commit rejected: `commit blocked: Gitleaks found a possible secret ...` |
+| Gitleaks errors (any other exit, e.g. malformed config, which Gitleaks reports as exit 1) | commit rejected: `Gitleaks failed (exit N); staged changes were NOT scanned.` |
+| Gitleaks not on PATH / `GITLEAKS_BIN` not an executable file | commit rejected, with install instructions |
+| Not Gitleaks 8.19+ 8.x (the `git --pre-commit --staged` syntax) | commit rejected: `unsupported Gitleaks version` |
+| `.gitleaks.toml` missing, or git cannot produce the staged diff | commit rejected |
+
+Exit 99 is used for findings because Gitleaks also exits 1 on fatal errors; with the default code a
+broken config would look like a finding, and the hook could not say "not scanned". The extra
+`git diff --cached` check exists because Gitleaks 8.30.1 reports "no leaks found" when its own
+`git diff` call fails. There is no skip variable. A Gitleaks version other than 8.30.1 (the CI pin)
+is allowed but noted.
+
+**1. Install Gitleaks** (once per machine, user-level, no admin rights needed for the release
+binary). CI pins 8.30.1; any 8.19+ 8.x works.
+
+- macOS: `brew install gitleaks`, or the `darwin_arm64` / `darwin_x64` archive below.
+- Linux: from https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1 download
+  `gitleaks_8.30.1_linux_<arch>.tar.gz` and `gitleaks_8.30.1_checksums.txt`, run
+  `sha256sum --check --ignore-missing gitleaks_8.30.1_checksums.txt` (macOS: `shasum -a 256 -c`),
+  then extract `gitleaks` into a directory on your `PATH` (e.g. `~/.local/bin`).
+- Windows (Git for Windows): the same release page, `gitleaks_8.30.1_windows_<arch>.zip`; in
+  PowerShell compare `(Get-FileHash .\gitleaks_8.30.1_windows_x64.zip).Hash` with the line in the
+  checksums file, extract `gitleaks.exe` into a folder on your user `PATH`.
+- A binary off `PATH` also works: set `GITLEAKS_BIN=/absolute/path/to/gitleaks` in your shell.
+
+Check: `gitleaks version` prints `8.x.y`.
+
+**2. Enable the tracked hook** (once per clone). Committing a script to `.githooks/` does not
+activate it: Git only runs hooks from `.git/hooks/` or from the directory named by
+`core.hooksPath`, and neither is ever set by a clone or a pull. First look at what is already
+configured, so nothing is overwritten:
+
+```sh
+git config --show-origin --get-all core.hooksPath   # anything printed? see "Existing hooks" below
+ls "$(git rev-parse --git-path hooks)"              # any file not ending in .sample?
+```
+
+If both print nothing, enable the hook for this repository only (no `--global`):
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+The same command works in Git Bash, PowerShell and cmd on Windows (Git for Windows runs hooks with
+its bundled `sh`; `.gitattributes` keeps them LF). The setting is stored in the repository's shared
+config, so it applies to every `git worktree` of this clone, each using its own checkout's
+`.githooks/`.
+
+*Existing hooks.* If `core.hooksPath` is already set (e.g. a global hooks directory), or
+`.git/hooks/` has your own `pre-commit`, don't replace it: setting `core.hooksPath` would make Git
+ignore `.git/hooks/`. Instead call the BuddyUp hook from your existing `pre-commit` and stop if it fails
+(the `if` keeps a global hook working in repositories without `.githooks/`):
+
+```sh
+buddyup_hook="$(git rev-parse --show-toplevel)/.githooks/pre-commit"
+if [ -f "$buddyup_hook" ]; then sh "$buddyup_hook" || exit 1; fi
+```
+
+To turn gate 6 off again: `git config --local --unset core.hooksPath`.
+
+**3. Verify it is active.**
+
+```sh
+git config --get core.hooksPath   # expect: .githooks
+sh .githooks/pre-commit           # expect: "no secrets found in staged changes." and exit 0
+sh .githooks/pre-commit.test.sh   # 47 behaviour checks in throwaway repos (needs Gitleaks)
+```
+
+From then on every `git commit` prints `pre-commit: Gitleaks 8.x.y: no secrets found in staged
+changes.` before the commit summary; if that line is missing, the hook is not active.
+
+The behaviour tests create temporary repositories, enable the hook there the documented way, and run
+real `git commit`s: clean commit accepted; synthetic canary blocked and redacted; corrected commit
+accepted; missing scanner, failing scanner, malformed or missing config and non-8.x binary blocked;
+unstaged and untracked canaries excluded; spaced and non-ASCII paths. The canary is generated at run
+time and never written to this repository. The tests are local only for now: CI does not install
+Gitleaks for them (follow-up).
+
+**Limitations.**
+
+- Local hooks are advisory. `git commit --no-verify`, never enabling the hook, unsetting
+  `core.hooksPath`, editing the hook or pointing `GITLEAKS_BIN` at another program all skip it.
+  Gates 1 (CI Gitleaks over the full history) and 5 (push protection) are the enforced controls and
+  stay required.
+- It scans what Git sees as text in the staged diff with the working copy's `.gitleaks.toml`. A
+  config change in the same commit (or an uncommitted one) changes what is scanned locally;
+  reviewers must treat any `.gitleaks.toml`, `.gitleaksignore` or `gitleaks:allow` change as a
+  security change. Gitleaks honours `.gitleaksignore` and inline `gitleaks:allow` comments in both
+  the hook and CI; neither exists in this repository today.
+- Rule-based detection misses secrets that match no rule (e.g. short or low-entropy passwords) and
+  can report false positives; it is not a reason to put secrets near the code.
+- It checks `git commit` only. Commits made by tools that skip hooks (some GUI clients, `git
+  commit-tree`, rebases with `--no-verify`) are covered by gate 1 alone.
+- The `git diff` pre-check covers a failing `git diff`, not every way the scanner could read less
+  than the full staged diff.
 
 ## 2. OWASP Top 10 (2021) for BuddyUp
 
