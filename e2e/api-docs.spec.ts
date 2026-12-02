@@ -46,7 +46,10 @@ test.describe("Swagger UI (#18 AC2)", () => {
   test("expands an operation to its request body and responses (#18 AC3)", async ({ page }) => {
     await page.goto("/api-docs");
     const reference = page.getByRole("region", { name: "API reference" });
-    await reference.getByRole("button", { name: /POST \/api\/v1\/activities Post an activity/ }).click();
+    // This one has the widest responses table (three 409 codes).
+    await reference
+      .getByRole("button", { name: /POST \/api\/v1\/activities\/\{id\}\/requests Ask to join/ })
+      .click();
     // Swagger UI gives the open operation no accessible name, only this class.
     const details = reference.locator(".opblock.is-open");
     await expect(details.getByText("Request body")).toBeVisible();
