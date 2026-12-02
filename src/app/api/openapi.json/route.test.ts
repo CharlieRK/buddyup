@@ -16,7 +16,7 @@ describe("GET /api/openapi.json", () => {
 
   it("answers without a session, so tools and the mobile app can read it (#18)", async () => {
     const body = (await GET().json()) as { openapi: string; paths: Record<string, unknown> };
-    expect(body.openapi).toBe("3.1.0");
+    expect(body.openapi).toBe("3.0.3");
     expect(Object.keys(body.paths)).toContain("/api/v1/activities");
   });
 });

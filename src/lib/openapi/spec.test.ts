@@ -41,8 +41,10 @@ describe("OpenAPI spec coverage", () => {
     expect(documented.filter((entry) => !implemented.includes(entry))).toEqual([]);
   });
 
-  it("is an OpenAPI 3.1 document for the BuddyUp API (#18 AC1)", () => {
-    expect(openApiSpec.openapi).toBe("3.1.0");
+  // 3.0, not 3.1: Swagger UI's 3.1 parser (apidom) breaks under Turbopack and every operation
+  // spins forever when expanded (found in the Playwright MCP check).
+  it("is an OpenAPI 3.0.3 document for the BuddyUp API (#18 AC1)", () => {
+    expect(openApiSpec.openapi).toBe("3.0.3");
     expect(openApiSpec.info.title).toBe("BuddyUp API");
     expect(openApiSpec.components.securitySchemes.sessionCookie).toMatchObject({
       type: "apiKey",
@@ -121,6 +123,34 @@ describe.each(routes.flatMap((route) => route.methods.map((method) => ({ ...rout
     });
   },
 );
+
+// Keywords JSON Schema 2020-12 has but OpenAPI 3.0's schema dialect doesn't.
+function findOpenApi31Keywords(node: unknown, at = "#"): string[] {
+  if (Array.isArray(node)) return node.flatMap((item, index) => findOpenApi31Keywords(item, `${at}/${index}`));
+  if (typeof node !== "object" || node === null) return [];
+  return Object.entries(node).flatMap(([key, value]) => {
+    const here = `${at}/${key}`;
+    const own =
+      (key === "type" && Array.isArray(value)) ||
+      ["$schema", "const", "examples", "prefixItems", "$defs"].includes(key)
+        ? [here]
+        : [];
+    return [...own, ...findOpenApi31Keywords(value, here)];
+  });
+}
+
+describe("OpenAPI 3.0 schema dialect", () => {
+  it("uses no 3.1-only keywords anywhere in the document (#18 AC2)", () => {
+    expect(findOpenApi31Keywords(openApiSpec.paths)).toEqual([]);
+    expect(findOpenApi31Keywords(openApiSpec.components)).toEqual([]);
+  });
+
+  it("marks nullable fields the 3.0 way (#18 AC3)", () => {
+    expect(openApiSpec.components.schemas.JoinRequest).toMatchObject({
+      properties: { message: { type: "string", nullable: true } },
+    });
+  });
+});
 
 describe("request bodies", () => {
   it("come from the shared Zod schemas, so docs and validation can't drift (#18 AC3)", () => {

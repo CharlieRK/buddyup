@@ -12,7 +12,7 @@ test("serves the OpenAPI document without a session (#18 AC1)", async ({ request
   const response = await request.get("/api/openapi.json");
   expect(response.status()).toBe(200);
   const body = (await response.json()) as { openapi: string; paths: Record<string, unknown> };
-  expect(body.openapi).toBe("3.1.0");
+  expect(body.openapi).toBe("3.0.3");
   expect(Object.keys(body.paths)).toContain("/api/v1/activities/{id}/requests");
 });
 
@@ -39,5 +39,16 @@ test.describe("Swagger UI (#18 AC2)", () => {
     const reference = page.getByRole("region", { name: "API reference" });
     await expect(reference.getByText("/api/v1/activities/{id}/requests").first()).toBeVisible();
     await expect(reference.getByText("/api/v1/admin/users/{id}")).toBeVisible();
+  });
+
+  test("expands an operation to its request body and responses (#18 AC3)", async ({ page }) => {
+    await page.goto("/api-docs");
+    const reference = page.getByRole("region", { name: "API reference" });
+    await reference.getByRole("button", { name: /POST \/api\/v1\/activities Post an activity/ }).click();
+    // Swagger UI gives the open operation no accessible name, only this class.
+    const details = reference.locator(".opblock.is-open");
+    await expect(details.getByText("Request body")).toBeVisible();
+    await expect(details.getByRole("cell", { name: "201" })).toBeVisible();
+    await expect(details.getByRole("cell", { name: "401" })).toBeVisible();
   });
 });
