@@ -1,7 +1,9 @@
 # BuddyUp CI: the 8 stages required by P3 (issue #2).
 #
 #   1 install    npm ci (checks the lockfile, warms the npm cache)
-#   2 lint       eslint
+#   2 lint       eslint + prettier. Prettier runs on the files the PR or push changes (merge base to
+#                HEAD), not yet on the whole repository: see docs/formatting.md for why and for the
+#                switch to `npm run format:check`. Its own tests (`npm run test:scripts`) run here too.
 #   3 typecheck  next typegen + prisma generate + tsc
 #   4 test       vitest with coverage, fails below 70% lines, uploads the report
 #   5 build      next build (dummy env, no real secrets)
@@ -57,12 +59,30 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history so the Prettier step can find the merge base with the PR base or the
+          # previous main commit. With a shallow clone the base is missing and that step fails.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run lint
+      - name: ESLint
+        run: npm run lint
+      # Runs even when ESLint failed, so one push reports both; the job still fails if either does.
+      # The script exits 1 on unformatted or unparsable files and 2 on a missing or unknown base,
+      # never 0 on an error. It prints every changed file as checked, ignored, unsupported or skipped.
+      - name: Prettier (changed files; repository-wide check not yet enabled, see docs/formatting.md)
+        if: ${{ !cancelled() }}
+        env:
+          # PR: the base branch commit. Push to main: the previous tip. Passed through env, not
+          # interpolated into the script, and the script also rejects values starting with "-".
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: npm run format:check:changed -- --base "$BASE_SHA"
+      - name: Tests for the Prettier changed-files check
+        if: ${{ !cancelled() }}
+        run: npm run test:scripts
 
   typecheck:
     name: typecheck

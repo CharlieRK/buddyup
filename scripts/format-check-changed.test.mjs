@@ -103,7 +103,7 @@ test("checks the whole file when a branch touches a pre-existing misformatted fi
 });
 
 test("uses the merge base, so commits that landed on the base branch later are not checked", (t) => {
-  const { root, base } = makeRepo(t);
+  const { root } = makeRepo(t);
   commit(root, { "src/good.ts": GOOD });
   git(root, "checkout", "-q", "main");
   commit(root, { "src/main-only.ts": BAD });
@@ -206,6 +206,7 @@ test("reports when the branch changes no files at all", (t) => {
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /Checked 0 of 0 changed file\(s\)/);
   assert.match(r.out, /No files changed/);
+  assert.doesNotMatch(r.out, /All checked files use Prettier code style/);
 });
 
 test("fails on a changed file Prettier cannot parse", (t) => {
@@ -225,7 +226,7 @@ test("skips symlinks without reading their target", (t) => {
   git(root, "commit", "-q", "-m", "symlink");
   const r = run(root, ["--base", base]);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /symlink.*src\/link\.ts/s);
+  assert.match(r.out, /"src\/link\.ts" \(symlink\)/);
   assert.doesNotMatch(r.out, /TOP SECRET/);
 });
 
