@@ -95,12 +95,15 @@ broken config would look like a finding, and the hook could not say "not scanned
 is allowed but noted.
 
 Gitleaks reads the output of `git diff`, which the developer's own git config can change. The
-security review of this hook found, and the tests confirmed with 8.30.1, that `color.ui=always`,
-`color.diff=always` or a textconv diff driver made Gitleaks parse nothing and pass a staged canary.
+security reviews of this hook found, and the tests confirmed with 8.30.1, that `color.ui=always`,
+`color.diff=always`, a textconv diff driver, a `diff.<driver>.binary=true` driver or a global
+`core.attributesFile` marking files `-diff` made Gitleaks see nothing and pass a staged canary.
 The hook therefore forces neutral settings for the scan's git processes through `GIT_CONFIG_COUNT`
-(colour off, default `a/` `b/` prefixes, `diff.relative=false`, `core.quotePath=true`, every
-configured `diff.<driver>.textconv` replaced by `cat`), and it unsets `GITLEAKS_CONFIG` and
-`GITLEAKS_CONFIG_TOML` so only `.gitleaks.toml` applies.
+(colour off, default `a/` `b/` prefixes, `diff.relative=false`, `core.quotePath=true`,
+`core.attributesFile=/dev/null`, every configured `diff.<driver>.textconv` replaced by `cat` and
+every `diff.<driver>.binary` set to `false`; a `git -c` on the commit command was tested and does
+not undo them), and it unsets `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` so only `.gitleaks.toml`
+applies. Staged files that git still treats as binary are listed as "not scanned" on every commit.
 
 **1. Install Gitleaks** (once per machine, user-level, no admin rights needed for the release
 binary). CI pins 8.30.1; any 8.19+ 8.x works.
@@ -157,7 +160,7 @@ To turn gate 6 off again: `git config --local --unset core.hooksPath`.
 ```sh
 git config --get core.hooksPath   # expect: .githooks
 sh .githooks/pre-commit           # expect: "no secrets found in staged changes." and exit 0
-sh .githooks/pre-commit.test.sh   # 73 behaviour checks in throwaway repos (needs Gitleaks)
+sh .githooks/pre-commit.test.sh   # 83 behaviour checks in throwaway repos (needs Gitleaks)
 ```
 
 From then on every `git commit` prints `pre-commit: Gitleaks 8.x.y: no secrets found in staged
@@ -167,8 +170,8 @@ The behaviour tests create temporary repositories, enable the hook there the doc
 real `git commit`s: clean commit accepted; synthetic canary blocked and redacted; corrected commit
 accepted; missing scanner, failing scanner, malformed or missing config and non-8.x binary blocked;
 unstaged and untracked canaries excluded; spaced and non-ASCII paths; `git commit -a`; the
-developer git settings above; a `GITLEAKS_CONFIG_TOML` override; a fake `./gitleaks` found through
-`.` in `PATH`. The canary is generated at run
+developer git settings above (also passed with `git -c`); the "not scanned" note for binary
+files; a `GITLEAKS_CONFIG_TOML` override; a fake `./gitleaks` found through `.` in `PATH`. The canary is generated at run
 time and never written to this repository. The tests are local only for now: CI does not install
 Gitleaks for them (follow-up).
 
@@ -180,8 +183,9 @@ Gitleaks for them (follow-up).
   stay required.
 - It scans what Git sees as text in the staged diff with the working copy's `.gitleaks.toml`. A
   config change in the same commit (or an uncommitted one) changes what is scanned locally, and a
-  `.gitattributes` rule such as `binary` or `-diff` turns a text file into "Binary files differ",
-  which is not scanned (CI's `git log -p` is affected the same way). Reviewers must treat any
+  rule such as `binary` or `-diff` in a tracked `.gitattributes` or in `.git/info/attributes` turns
+  a text file into "Binary files differ", which is not scanned (the hook names such files; CI's
+  `git log -p` is affected the same way by tracked rules). Reviewers must treat any
   `.gitleaks.toml`, `.gitleaksignore`, `.gitattributes` or `gitleaks:allow` change as a security
   change. Gitleaks honours `.gitleaksignore` and inline `gitleaks:allow` comments in both
   the hook and CI; neither exists in this repository today.
@@ -189,12 +193,13 @@ Gitleaks for them (follow-up).
   can report false positives; it is not a reason to put secrets near the code.
 - It runs on `git commit` and `git commit --amend` only. Checked with git 2.39: `git cherry-pick`,
   `git revert`, `git rebase` and the commit made by `git merge` do not run pre-commit; neither do
-  `git am`, `git commit-tree` or clients that skip hooks. Commits made that way are covered by gate 1.
+  `git am` (it runs the applypatch hooks), `git commit-tree` or clients that skip hooks. Commits made that way are covered by gate 1.
 - The config overrides cover the settings known to change the diff (tested above); a git setting
   not in that list could still change what Gitleaks reads. The `git diff` pre-check covers a failing
   `git diff`, not every way the scanner could read less than the full staged diff.
 - Tested on macOS (git 2.39, `/bin/sh`, bash, dash). Linux should behave the same; Git for Windows
-  was not tested (the hook is POSIX sh and every failure there blocks the commit).
+  was not tested (the hook is POSIX sh and every failure there blocks the commit; the
+  inside-repository check for `GITLEAKS_BIN=C:\...` paths is untested).
 
 ## 2. OWASP Top 10 (2021) for BuddyUp
 
