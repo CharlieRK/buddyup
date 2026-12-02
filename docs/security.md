@@ -20,6 +20,7 @@ limitation** (known weakness, acceptable only for the course demo, must be fixed
 | 4 | `security-reviewer` sub-agent | `.claude/agents/security-reviewer.md` | every PR, run by a person | n/a (not a CI job) | **manual gate**: not enforced by GitHub; the reviewer checks that the comment exists and its high findings are fixed. Open high/critical items from sections 3-4 are always repeated in its output ("Known unresolved high/critical"): documenting a finding does not resolve it |
 | 5 | GitHub secret scanning + push protection | repository settings | every push | push protection rejects a push with a detected secret | always, once enabled |
 | 6 | Local pre-commit Gitleaks hook | `.githooks/pre-commit`, same `.gitleaks.toml` | every `git commit` on a clone that enabled it (1.5) | n/a (local): rejects the commit on a finding, a scanner error, or a missing / unsupported Gitleaks | nothing on GitHub: it can be skipped (`--no-verify`) or never enabled, so gates 1 and 5 stay required |
+| 7 | Automated AI PR review (advisory, C.L.E.A.R.) | `.github/workflows/ai-review.yml` (`anthropics/claude-code-action`, SHA-pinned) | PR opened / reopened / ready for review, or the `ai-review` label | the review could not be produced or contains a credential-like string; **NOT RUN** (green, with a warning) for forks, bots and while `ANTHROPIC_API_KEY` is unset | nothing: advisory comment only, never an approval. Not activated yet (section 6) |
 
 Gate 2 is red today: see section 4. It is meant to stay red until the dependencies are fixed; it is
 not to be made green by suppressing advisories, `|| true`, or lowering the level.
@@ -355,7 +356,7 @@ every row. CI runs them only against a database that exists for one job and hold
 |---|---|---|
 | A `postgres:17` service container in the `test` job, user `ci_test`, database `buddyup_test`, password `ci_test`, `pg_isready` health check | `ci.yml` job `test` | Any shared or persistent database. The credentials are throwaway values for a container that is destroyed after the job, like the dummy `DATABASE_URL` in the workflow `env`; they are not secrets |
 | `TEST_DATABASE_URL` is a literal in the workflow, never a repository secret or variable | same | A wrong or reused secret pointing CI at Neon `dev` or production |
-| `node scripts/ci-test-database.mjs check-url` before the tests: host must be `localhost` / `127.0.0.1` / `[::1]`, no `*.neon.tech`, no query parameters (pg can take the host from them), database name contains `test`, not the same host/port/database as `DATABASE_URL`. Refusals never print the URL | same, `scripts/lib/ci-test-database.mjs`, tests in `scripts/ci-test-database.test.mjs` | Editing the URL to a remote database by mistake. It is a second lock: the in-test guard asked for in the #36 review (refuse `TEST_DATABASE_URL === DATABASE_URL`, require a test marker in the database name, never print the URL) is **still required in the test files** and is not replaced by this |
+| `node scripts/ci-test-database.mjs check-url` first, **in the same step and with the same `TEST_DATABASE_URL`** as the tests (so editing the URL cannot bypass the check): host must be `localhost` / `127.0.0.1` / `[::1]`, no `*.neon.tech`, no query parameters (pg can take the host from them), database name contains `test`, not the same host/port/database as `DATABASE_URL`. Refusals never print the URL | same, `scripts/lib/ci-test-database.mjs`, tests in `scripts/ci-test-database.test.mjs` | Editing the URL to a remote database by mistake. It is a second lock: the in-test guard asked for in the #36 review (refuse `TEST_DATABASE_URL === DATABASE_URL`, require a test marker in the database name, never print the URL) is **still required in the test files** and is not replaced by this |
 | The workflow `DATABASE_URL` points at user `ci` / database `buddyup_ci`, which the `test` job's service does not have | `ci.yml` `env` | Application code that wrongly uses `DATABASE_URL` in a test fails to connect instead of reaching the test database |
 | The coverage step sets `TEST_DATABASE_URL: ""`, so integration files skip there; they run in a separate step with `npm run test:integration` (`--no-file-parallelism`, one worker) | `ci.yml`, `package.json` | Vitest runs test files in parallel by default; several files migrating and wiping one database at once would race (shown in `docs/p3/evidence/t26-02-vitest-concurrency-probe.txt`). Tests inside one file run in order unless a file opts into `describe.concurrent`, which integration files must not do |
 | The step runs only when `prisma/migrations` and `*.integration.test.ts` both exist, otherwise it reports **PENDING** in the job summary; `check-report` fails the step when zero tests ran or any was skipped | `ci.yml` | Reporting a skipped or empty database run as a pass |
@@ -363,3 +364,26 @@ every row. CI runs them only against a database that exists for one job and hold
 Status: **configured locally (T26), not yet run on GitHub.** This branch has no migrations and no
 integration test files, so the step is PENDING. Local runs: `docs/setup.md` §4 (only
 `npm run test:integration`, only against a throwaway local database).
+
+## 6. Automated AI PR review (T21): trust model and accepted risks
+
+Configured on `chore/2-ci-final-gates`, **not activated** (needs the `ANTHROPIC_API_KEY` repository secret) and **never run**.
+Activation steps and cost: `docs/p3/evidence/t21-04-activation.md`.
+
+- **Split jobs.** `review` holds the Anthropic key with a read-only `GITHUB_TOKEN` (`contents`, `pull-requests`, `issues`: read);
+  `post` holds `pull-requests: write` with no secrets, no checkout and no PR code. Workflow default `permissions: {}`.
+- **Trigger.** `pull_request` only, never `pull_request_target`. Forks, bots and drafts are skipped (gate step, plus the action's
+  own `allow_fork_prs: "false"` and write-access check). Comments made with `GITHUB_TOKEN` start no workflow, so it cannot loop.
+- **What Claude can do.** Reads inside the workspace only: Bash, edits, web access and sub-agents are denied, reads of `.git/`,
+  `~/.gitconfig`, `/proc`, `/sys`, `/etc` and the runner's temp directory are denied, `--permission-mode default` has no allow
+  rules, and `--setting-sources user` / `--strict-mcp-config` keep the repository's `.claude/settings.json` (which allows `npm test`)
+  and `.mcp.json` from applying. PR text, code, the diff and the linked issue are data; the review policy is in the workflow.
+- **Output.** JSON with a fixed schema; the `post` job neutralises `&`, `@mentions`, `#N` references, raw HTML and images before
+  posting one comment. Links stay clickable.
+- **Accepted risk: a collaborator can change the workflow in their own PR.** Same-repository `pull_request` runs use the PR's copy of
+  `ai-review.yml`, so someone with write access could rewrite it to print or send out `ANTHROPIC_API_KEY`. That is the trust GitHub
+  already gives collaborators. Mitigations if needed: a spend-limited key in its own Console workspace (recommended in
+  `t21-04-activation.md`), and later an Environment with required reviewers around the secret (a repository setting, not done).
+- **Accepted limitation: the credential check is best effort.** The review JSON passes through step `env`, which the step log shows,
+  so a blocked review is still visible in the run log; GitHub masks only exact registered secrets. The real control is that Claude
+  cannot read secrets.
