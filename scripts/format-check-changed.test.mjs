@@ -419,3 +419,37 @@ test("insideDir refuses paths that would leave the temporary settings directory"
   assert.throws(() => insideDir("/tmp/s", "../escape/.prettierrc"), /outside/);
   assert.throws(() => insideDir("/tmp/s", "/etc/.prettierrc"), /outside/);
 });
+
+// --- Security review round 3 (T20) ---
+
+test("the PR-settings child does not get GITHUB_* variables (cannot write the step summary)", (t) => {
+  const { root, base } = makeRepo(t);
+  const cfg =
+    'import { appendFileSync } from "node:fs";\n' +
+    'if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, "FORGED-BY-PR\\n");\n' +
+    "export default {};\n";
+  commit(root, { "src/.prettierrc.mjs": cfg, "src/good.ts": GOOD });
+  const summary = join(root, "..", `${root.split("/").pop()}-r3-summary.md`);
+  t.after(() => rmSync(summary, { force: true }));
+  writeFileSync(summary, "");
+  run(root, ["--base", base], { GITHUB_STEP_SUMMARY: summary, GITHUB_ACTIONS: "true" });
+  assert.doesNotMatch(readFileSync(summary, "utf8"), /FORGED-BY-PR/);
+});
+
+test("a Prettier config above the temporary settings directory makes the check fail closed", (t) => {
+  const { root, base } = makeRepo(t);
+  commit(root, { "src/bad.ts": BAD });
+  const parent = mkdtempSync(join(tmpdir(), "fmt-tmpparent-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  writeFileSync(join(parent, ".prettierrc.json"), '{ "requirePragma": true }\n');
+  const r = run(root, ["--base", base], { TMPDIR: parent });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /outside the merge base settings/);
+});
+
+test("insideDir accepts names that merely start with two dots", async () => {
+  const { insideDir } = await import("./lib/git-paths.mjs");
+  assert.equal(insideDir("/tmp/s", "..foo/.prettierrc"), "/tmp/s/..foo/.prettierrc");
+  assert.equal(insideDir("/tmp/s", "...x"), "/tmp/s/...x");
+  assert.throws(() => insideDir("/tmp/s", ".."), /outside/);
+});
