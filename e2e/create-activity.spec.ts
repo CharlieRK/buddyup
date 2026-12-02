@@ -78,7 +78,10 @@ test.describe("create activity page (US-04)", () => {
     await expect(page.getByRole("textbox", { name: "Where" })).toHaveAccessibleDescription(
       "Add where you'll meet.",
     );
-    await expect(page.getByLabel("Time")).toHaveAccessibleDescription("Pick a start time.");
+    // The time keeps its 18:00 default, so only Date is flagged (found by the Playwright MCP check).
+    await expect(page.getByLabel("Date")).toHaveAccessibleDescription("Pick a date.");
+    await expect(page.getByLabel("Date")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel("Time")).not.toHaveAttribute("aria-invalid");
     await expect(page).toHaveURL(/\/activities\/new$/);
   });
 
