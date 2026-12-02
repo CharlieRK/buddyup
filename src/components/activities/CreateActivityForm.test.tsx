@@ -107,7 +107,21 @@ describe("CreateActivityForm", () => {
     expect(screen.getByRole("textbox", { name: "Where" })).toHaveAccessibleDescription(
       "Add where you'll meet.",
     );
-    expect(screen.getByLabelText("Time")).toHaveAccessibleDescription("Pick a start time.");
+    // The time has a default (18:00), so only the empty date is wrong and only Date is flagged.
+    expect(screen.getByLabelText("Date")).toHaveAccessibleDescription("Pick a date.");
+    expect(screen.getByLabelText("Date")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Time")).not.toHaveAttribute("aria-invalid");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("asks for a time under Time when the host clears it (US-04 AC3)", async () => {
+    const user = renderForm();
+    await fillValid(user);
+    await user.clear(screen.getByLabelText("Time"));
+    await post(user);
+
+    expect(screen.getByLabelText("Time")).toHaveAccessibleDescription("Pick a time.");
+    expect(screen.getByLabelText("Date")).not.toHaveAttribute("aria-invalid");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

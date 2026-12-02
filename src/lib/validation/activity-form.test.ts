@@ -68,8 +68,18 @@ describe("validateActivityForm", () => {
     expect(failure({ ...valid, date: localDate(-1) }).startTime).toBe("Pick a time in the future.");
   });
 
-  it("asks for a start time when the date is empty (US-04 AC3)", () => {
-    expect(failure({ ...valid, date: "" }).startTime).toBe("Pick a start time.");
+  // Found with the Playwright MCP check: an empty date used to put its error on the Time field.
+  it("asks for a date under the Date field when the date is empty (US-04 AC3)", () => {
+    const errors = failure({ ...valid, date: "" });
+    expect(errors.date).toBe("Pick a date.");
+    expect(errors.startTime).toBeUndefined();
+  });
+
+  it("asks for a time under the Time field when only the time is empty (US-04 AC3)", () => {
+    const errors = failure({ ...valid, time: "" });
+    expect(errors.time).toBe("Pick a time.");
+    expect(errors.date).toBeUndefined();
+    expect(errors.startTime).toBeUndefined();
   });
 
   it("asks for a title and a location (US-04 AC3)", () => {
