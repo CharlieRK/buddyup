@@ -5,7 +5,9 @@
 #                HEAD), not yet on the whole repository: see docs/formatting.md for why and for the
 #                switch to `npm run format:check`. Its own tests (`npm run test:scripts`) run here too.
 #   3 typecheck  next typegen + prisma generate + tsc
-#   4 test       vitest with coverage, fails below 70% lines, uploads the report
+#   4 test       vitest with coverage, fails below 70% lines, uploads the report. Then the
+#                real-database tests (*.integration.test.ts) against a disposable postgres:17 service,
+#                one file at a time, once prisma/migrations exist; until then PENDING, not passed.
 #   5 build      next build (dummy env, no real secrets)
 #   6 e2e        Playwright desktop + mobile against a Postgres service container.
 #                Runs only when prisma/migrations and e2e/*.spec.ts both exist; otherwise the job
@@ -107,6 +109,23 @@ jobs:
     needs: typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Disposable Postgres for the real-database tests (*.integration.test.ts, #1). It exists only for
+    # this job and holds nothing. Its name contains "test" and differs from DATABASE_URL, which is what
+    # the destructive-suite guard asked for in the #36 review requires. No Neon URL or secret is used.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_test
+          POSTGRES_PASSWORD: ci_test
+          POSTGRES_DB: buddyup_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_test -d buddyup_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -114,8 +133,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # The 70% line threshold lives in vitest.config.mts; this step fails when it is not met.
-      - run: npm run test:coverage
+      # Tests import the generated client once #36's db.ts lands; it is git-ignored, so build it here.
+      - run: npx prisma generate
+      # Unit tests and the 70% line threshold (vitest.config.mts); this step fails when it is not met.
+      # TEST_DATABASE_URL is empty on purpose: integration files skip here, so Vitest's parallel file
+      # workers never run destructive fixtures against the shared database.
+      - name: Unit tests with coverage
+        env:
+          TEST_DATABASE_URL: ""
+        run: npm run test:coverage
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -123,6 +149,42 @@ jobs:
           path: coverage/
           if-no-files-found: ignore
           retention-days: 14
+      # Real-database tests need committed migrations (#36) and *.integration.test.ts files. Until both
+      # exist this reports PENDING and runs nothing: a pending step is not a passed database test.
+      - name: Detect real-database tests
+        id: dbtests
+        if: ${{ !cancelled() }}
+        run: |
+          migrations=0
+          tests=0
+          if [ -d prisma/migrations ] && [ -n "$(find prisma/migrations -mindepth 1 -print -quit)" ]; then migrations=1; fi
+          if [ -n "$(find src -name '*.integration.test.ts' -print -quit)" ]; then tests=1; fi
+          if [ "$migrations" = 1 ] && [ "$tests" = 1 ]; then
+            echo "state=run" >> "$GITHUB_OUTPUT"
+          else
+            echo "state=pending" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Real-database tests pending::migrations=$migrations, integration test files=$tests. No database test ran."
+            echo "### Real-database tests: PENDING (not run)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Needs both \`prisma/migrations\` and \`src/**/*.integration.test.ts\` (migrations=$migrations, files=$tests)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # Second lock in front of the in-test guard: refuses anything but the local service database
+      # above (no Neon host, no query overrides, name contains "test", not DATABASE_URL).
+      - name: Check TEST_DATABASE_URL is the disposable CI database
+        id: dbcheck
+        if: ${{ !cancelled() && steps.dbtests.outputs.state == 'run' }}
+        env:
+          TEST_DATABASE_URL: postgresql://ci_test:ci_test@localhost:5432/buddyup_test
+        run: node scripts/ci-test-database.mjs check-url
+      # One file at a time (--no-file-parallelism, one worker), because every file migrates and wipes
+      # the same database. check-report fails the step when zero tests ran or any were skipped.
+      # Runs only after the check above succeeded, even if the unit tests failed (both get reported).
+      - name: Real-database integration tests (serial)
+        if: ${{ !cancelled() && steps.dbcheck.outcome == 'success' }}
+        env:
+          TEST_DATABASE_URL: postgresql://ci_test:ci_test@localhost:5432/buddyup_test
+        run: |
+          npm run test:integration
+          node scripts/ci-test-database.mjs check-report test-results/vitest-integration.json
 
   build:
     name: build

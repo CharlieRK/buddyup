@@ -10,6 +10,7 @@
     "typecheck": "next typegen && prisma generate && tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "test:coverage": "vitest run --coverage",
+    "test:integration": "vitest run --no-file-parallelism --maxWorkers=1 --reporter=default --reporter=json --outputFile.json=test-results/vitest-integration.json .integration.test.",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",

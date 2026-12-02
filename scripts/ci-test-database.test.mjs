@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkTestDatabaseUrl, summarizeVitestReport } from "./ci-test-database.mjs";
+import { checkTestDatabaseUrl, summarizeVitestReport } from "./lib/ci-test-database.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "ci-test-database.mjs");
 
