@@ -6,7 +6,7 @@ import { InterestTagInput } from "@/components/profile/InterestTagInput";
 import { ProfileCard } from "@/components/profile/ProfileCard";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { saveProfile, type ProfileFormInput } from "@/lib/profile/client";
+import { saveProfile, type ProfileFormInput, type ProfileUpdate } from "@/lib/profile/client";
 import type { MyProfile } from "@/lib/services/users";
 import { GRAD_YEAR_SPAN, PROFILE_MAJOR_MAX_LENGTH, PROFILE_NAME_MAX_LENGTH, updateProfileSchemaFor } from "@/lib/validation/users";
 
@@ -28,8 +28,25 @@ function firstErrors(fields: Record<string, string[] | undefined>): FieldErrors 
 function yearOptions(current: number | null): number[] {
   const start = new Date().getUTCFullYear();
   const years = Array.from({ length: GRAD_YEAR_SPAN + 1 }, (_, index) => start + index);
-  // Keep a stored year that has since left the window visible; saving it shows the range error.
+  // Keep a stored year that has since left the window visible. It is only sent if changed.
   return current !== null && !years.includes(current) ? [current, ...years] : years;
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+// PATCH semantics (#41 review): only the fields the user changed are sent, so a saved value that a
+// rule no longer accepts (a graduation year that left the window on Jan 1) never blocks saving an
+// unrelated field. A cleared field still counts as changed and is sent as an explicit clear.
+function changedFields(saved: MyProfile, form: ProfileFormInput): ProfileUpdate {
+  const changes: ProfileUpdate = {};
+  if (form.name !== saved.name) changes.name = form.name;
+  // The input shows a missing major as "", so "" and null are the same value here.
+  if ((form.major ?? "") !== (saved.major ?? "")) changes.major = form.major;
+  if (form.gradYear !== saved.gradYear) changes.gradYear = form.gradYear;
+  if (!sameList(form.interests, saved.interests)) changes.interests = form.interests;
+  return changes;
 }
 
 export function ProfileEditor({ initialProfile }: { initialProfile: MyProfile }) {
@@ -61,20 +78,24 @@ export function ProfileEditor({ initialProfile }: { initialProfile: MyProfile })
     if (saving) return;
     setFailure(null);
 
-    // Same shared schema as the API, so the user sees the server's rules before sending.
-    const parsed = updateProfileSchemaFor(new Date().getUTCFullYear()).safeParse(form);
+    const changes = changedFields(profile, form);
+    if (Object.keys(changes).length === 0) {
+      // Nothing to save: close without a request (the API answers 400 to an empty update).
+      setErrors({});
+      setEditing(false);
+      return;
+    }
+
+    // Same shared schema as the API, on the same changed fields, so the user sees the server's
+    // rules before sending.
+    const parsed = updateProfileSchemaFor(new Date().getUTCFullYear()).safeParse(changes);
     if (!parsed.success) {
       setErrors(firstErrors(z.flattenError(parsed.error).fieldErrors));
       return;
     }
     setErrors({});
     setSaving(true);
-    const result = await saveProfile({
-      name: parsed.data.name ?? form.name,
-      major: parsed.data.major ?? null,
-      gradYear: parsed.data.gradYear ?? null,
-      interests: parsed.data.interests ?? [],
-    });
+    const result = await saveProfile(parsed.data);
     setSaving(false);
 
     if (result.ok) {

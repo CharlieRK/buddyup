@@ -7,6 +7,9 @@ export type ProfileFormInput = {
   interests: string[];
 };
 
+// What PATCH /api/v1/users/me takes: only the fields that changed.
+export type ProfileUpdate = Partial<ProfileFormInput>;
+
 export type SaveProfileResult =
   | { ok: true; profile: MyProfile }
   | { ok: false; status: number; code: string; fields?: Record<string, string[]> };
@@ -29,7 +32,7 @@ function isFieldErrors(value: unknown): value is Record<string, string[]> {
 }
 
 // Browser helper for PATCH /api/v1/users/me. It never throws: failures come back as { ok: false }.
-export async function saveProfile(input: ProfileFormInput): Promise<SaveProfileResult> {
+export async function saveProfile(input: ProfileUpdate): Promise<SaveProfileResult> {
   try {
     const response = await fetch("/api/v1/users/me", {
       method: "PATCH",
