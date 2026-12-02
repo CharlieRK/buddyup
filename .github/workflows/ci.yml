@@ -128,6 +128,9 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # PR code runs here (tests, prisma generate); don't leave the token in .git/config.
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -169,20 +172,17 @@ jobs:
           fi
       # Second lock in front of the in-test guard: refuses anything but the local service database
       # above (no Neon host, no query overrides, name contains "test", not DATABASE_URL).
-      - name: Check TEST_DATABASE_URL is the disposable CI database
-        id: dbcheck
+      # One step, one TEST_DATABASE_URL: the guard checks the exact value the tests get. check-url
+      # refuses anything but the local service database above (no Neon host, no query overrides, name
+      # contains "test", not DATABASE_URL). Then one file at a time (--no-file-parallelism, one worker),
+      # because every file migrates and wipes the same database. check-report fails the step when zero
+      # tests ran or any were skipped. Runs even if the unit tests failed, so both get reported.
+      - name: Real-database integration tests (guarded, serial)
         if: ${{ !cancelled() && steps.dbtests.outputs.state == 'run' }}
         env:
           TEST_DATABASE_URL: postgresql://ci_test:ci_test@localhost:5432/buddyup_test
-        run: node scripts/ci-test-database.mjs check-url
-      # One file at a time (--no-file-parallelism, one worker), because every file migrates and wipes
-      # the same database. check-report fails the step when zero tests ran or any were skipped.
-      # Runs only after the check above succeeded, even if the unit tests failed (both get reported).
-      - name: Real-database integration tests (serial)
-        if: ${{ !cancelled() && steps.dbcheck.outcome == 'success' }}
-        env:
-          TEST_DATABASE_URL: postgresql://ci_test:ci_test@localhost:5432/buddyup_test
         run: |
+          node scripts/ci-test-database.mjs check-url
           npm run test:integration
           node scripts/ci-test-database.mjs check-report test-results/vitest-integration.json
 
