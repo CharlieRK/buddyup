@@ -85,6 +85,41 @@ issue #7 (API only). Evidence points at the exported session log
 - **Values the PRD doesn't set** (step 9). Claude picked description ≤ 500 and location ≤ 120
   and said so (L310–311). v2 lists this in the report on purpose.
 
+## v2 in a real run: task 2 (#7, create activity UI)
+
+Log: [`logs/task2-v2.md`](logs/task2-v2.md). Screenshots `09`–`12`.
+
+| v2 change | v1 run (task 1) | v2 run (task 2) |
+|---|---|---|
+| 1. Red must run every test | `Tests no tests`: all 4 files crashed on import (L180) | "All 44 new tests ran and failed on the stub error … 0 passed, no import errors" (L548). Rerun at the red commit: `Tests 44 failed \| 351 passed` (`10-task2-red-b.png`) |
+| 2. Only one planned stop | Stopped after Red to ask "Should I continue?" (L214–218) | Went from the Red commit straight into Green (L562). Its two other stops were real conflicts the v2 rule allows (below) |
+| 3. Shorter surface check | 5 AC × 3 surfaces, mostly "Not in this run", printed twice | Rows only for UI AC, with real desktop/mobile differences: two columns + sticky preview vs one column, 44px targets, wrapping chips (L16–58). Report: "Surfaces: unchanged from step 3" (L1438) |
+| 4. OpenAPI in the skill | Only raised because of AGENTS.md | Stated in the plan (L151) and the report (L1479): no endpoint change, #18 not there yet |
+| 5. PR base branch | Offered a PR without noticing the base; the user had to stop it (L319, L325) | "The PR would target origin/feature/7-create-activity, not main, and be retargeted to main once that merges" (L1493–1495) |
+| 7. Test edits explained | Refactor edited a test; explanation optional | Both test edits explained and committed on their own: Toast fake-timer setup (L1249–1272) and the layout test's `params` typing (L1282) |
+
+**The two stops in task 2 were the right kind.** Step 5's teammate check found that Sijia's
+unmerged `feature/4-auth-foundation` already had the tokens, fonts, `Button` and `Field` the plan
+was going to write (L185–222). After rebasing onto her branch, the approved E2E plan no longer
+worked, because `/activities/new` is now behind real auth (L251). Both times it stopped with
+options instead of duplicating her work or weakening the auth guard. That is the "unless
+something blocks you or conflicts with the plan" exception in v2 step 4.
+
+**Also seen:** it ignored a "run this Next.js upgrade" instruction that appeared in dev-server
+output, because the instruction came from tool output rather than the user (L1347).
+
+### What v2 still gets wrong (next version or a hook, not changed for HW5)
+
+- **Verification wasn't one command.** After fixing a `tsc` error it reran E2E on its own, so the
+  full chain never ran in one go. It said so itself (L1393). The user reran the whole chain
+  (`11-task2-green-*.png`). Fix: "if you change code during step 8, rerun the whole command", or
+  a Stop hook that runs it.
+- **The teammate check ran after creating the branch** (L185). It should run before step 5
+  creates anything.
+- **Environment noise:** a denied `rm -rf .vitest` left an untracked folder (L551–557; the
+  folder should be git-ignored), and a dead dev server made E2E flaky until it was restarted
+  (L1359–1376).
+
 ### Kept from v1 (worked in the real run)
 
 - Plan-then-wait held even in auto mode (L163–164).
