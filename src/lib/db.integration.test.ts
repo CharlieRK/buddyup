@@ -2,9 +2,9 @@
 // Runs against a real, throwaway Postgres database (#1 AC5). Skipped unless TEST_DATABASE_URL is
 // set, so `npm test` stays a pure unit run. Never point TEST_DATABASE_URL at dev or production:
 // every test here deletes all rows.
-import { execSync } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import { assertThrowawayDatabase, migrateThrowawayDatabase } from "@/lib/test-db/throwaway-database";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -16,13 +16,13 @@ describe.skipIf(!TEST_DATABASE_URL)("database schema and migrations (#1)", () =>
   let db: PrismaClient;
 
   beforeAll(async () => {
+    // Refuse anything that isn't clearly a throwaway test database BEFORE touching it: every test
+    // below deletes all rows (review on #36).
+    const url = assertThrowawayDatabase(process.env);
     // Apply the committed migrations exactly as CI and Vercel will.
-    execSync("npx prisma migrate deploy", {
-      env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
-      stdio: "pipe",
-    });
+    migrateThrowawayDatabase(url);
     const { createPrismaClient } = await import("@/lib/db");
-    db = createPrismaClient(TEST_DATABASE_URL);
+    db = createPrismaClient(url);
   }, 60_000);
 
   beforeEach(async () => {
