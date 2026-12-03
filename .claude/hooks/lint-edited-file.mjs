@@ -50,7 +50,7 @@ function run(bin, args, root) {
     encoding: "utf8",
     shell: IS_WINDOWS,
     timeout: 50_000,
-    env: { ...process.env, FORCE_COLOR: "0" },
+    env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
   });
   return { ok: result.status === 0, output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? String(result.error) : ""}` };
 }

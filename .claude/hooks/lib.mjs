@@ -85,8 +85,11 @@ export function clearState(sessionId) {
   rmSync(stateFile(sessionId).file, { force: true });
 }
 
-// Keeps the end of long tool output, where test runners print the summary.
+// Keeps the end of long tool output, where test runners print the summary, without the
+// terminal colour codes (Vitest and Prettier ignore FORCE_COLOR=0).
+const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
+
 export function tail(text, maxLines = 60) {
-  const lines = String(text).trimEnd().split("\n");
+  const lines = String(text).replace(ANSI_ESCAPE, "").trimEnd().split("\n");
   return lines.length <= maxLines ? lines.join("\n") : ["…", ...lines.slice(-maxLines)].join("\n");
 }

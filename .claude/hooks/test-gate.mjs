@@ -25,7 +25,7 @@ function npmTest(root) {
     encoding: "utf8",
     shell: process.platform === "win32",
     timeout: 240_000,
-    env: { ...process.env, CI: "true", FORCE_COLOR: "0" },
+    env: { ...process.env, CI: "true", FORCE_COLOR: "0", NO_COLOR: "1" },
   });
   return { ok: result.status === 0, output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? String(result.error) : ""}` };
 }
