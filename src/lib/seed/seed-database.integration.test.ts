@@ -1,12 +1,13 @@
 // @vitest-environment node
 // Runs against a real, throwaway Postgres database. Skipped unless TEST_DATABASE_URL is set.
-// Never point TEST_DATABASE_URL at dev or production: these tests delete every row.
-import { execSync } from "node:child_process";
+// Never point TEST_DATABASE_URL at dev or production: these tests delete every row, so the shared
+// guard from #36 refuses anything not clearly a test database before touching it.
 import { compare, hash } from "bcryptjs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { buildSeedData, SEED_ACTIVITY_ID } from "@/lib/seed/seed-data";
 import { seedDatabase } from "@/lib/seed/seed-database";
+import { assertThrowawayDatabase, migrateThrowawayDatabase } from "@/lib/test-db/throwaway-database";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const PASSWORD = "seed-test-password";
@@ -16,12 +17,10 @@ describe.skipIf(!TEST_DATABASE_URL)("seedDatabase against a real database (#20)"
   let passwordHash: string;
 
   beforeAll(async () => {
-    execSync("npx prisma migrate deploy", {
-      env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
-      stdio: "pipe",
-    });
+    const url = assertThrowawayDatabase(process.env);
+    migrateThrowawayDatabase(url);
     const { createPrismaClient } = await import("@/lib/db");
-    db = createPrismaClient(TEST_DATABASE_URL);
+    db = createPrismaClient(url);
     // Hashed here, not with hashSeedPassword (unit-tested separately), so setup never depends on
     // the code under test.
     passwordHash = await hash(PASSWORD, 10);
