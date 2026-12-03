@@ -60,7 +60,12 @@ After pulling new migrations, apply them to your dev database:
 npm run db:migrate
 ```
 
-Fill it with demo data (#20). Set `SEED_PASSWORD` in `.env` first (at least 8 characters), then:
+Fill it with demo data (#20). Set `SEED_PASSWORD` in `.env` first (at least 8 characters). The seed
+creates an admin with a shared password, so it only runs against a local server, a database whose
+name contains dev, preview, local or test, or the database you name explicitly. A Neon branch is
+called `neondb` by default, so for your dev branch set `SEED_DATABASE` to its direct host and
+database name, e.g. `ep-xxxx.us-east-2.aws.neon.tech/neondb` (no `-pooler`; it still matches a
+pooled `DATABASE_URL`). Never set it to the production branch. Then:
 
 ```bash
 npm run db:seed

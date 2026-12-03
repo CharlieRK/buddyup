@@ -5,7 +5,10 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 `npm run db:seed` fills the database from `DATABASE_URL` with demo data: 1 admin, 9 students, 10
 activities across every category, join requests, chat messages and reports. It is safe to run again:
 seed rows are reset to their seeded state, and data created by other accounts is left alone. It
-refuses to run without `SEED_PASSWORD` (or `E2E_PASSWORD`) and when `VERCEL_ENV=production`.
+refuses to run without `SEED_PASSWORD` (or `E2E_PASSWORD`), when `VERCEL_ENV` or `NODE_ENV` is
+`production`, and against any database that isn't clearly for development: it runs only on a local
+server (`localhost`), on a database whose name contains dev, preview, local or test, or on the one
+you name in `SEED_DATABASE` (see `docs/setup.md`).
 
 All demo accounts share the password you put in `SEED_PASSWORD`. It is never stored in the
 repository. Don't use a password you use anywhere else.
