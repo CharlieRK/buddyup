@@ -95,5 +95,10 @@ run `npm ci` once, then accept the workspace trust prompt; `/hooks` lists the th
    failure. At the end remove exactly those two files:
    `rm src/lib/hook-demo.ts src/lib/hook-demo.test.ts`, then check `git status --short` is empty.
 
+Screenshots of a real session (Claude Code v2.1.335, 2026-12-03) firing each hook are in
+[`docs/claude-hooks/`](claude-hooks/): `/hooks` list (`t37-10`), `.env.local` blocked (`t37-11`),
+migration edit blocked (`t37-12`), ESLint feedback and fix (`t37-13`), Stop blocked on a failing
+test (`t37-14`), demo files removed with exact paths and the tree clean (`t37-15`).
+
 Debugging: `claude --debug` writes hook runs to `~/.claude/debug/<session-id>.txt`; set
 `"disableAllHooks": true` in `.claude/settings.local.json` to switch them off locally.
