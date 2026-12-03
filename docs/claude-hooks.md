@@ -82,13 +82,18 @@ run `npm ci` once, then accept the workspace trust prompt; `/hooks` lists the th
 1. PreToolUse: ask Claude to *add a comment line to `.env.example`* (allowed), then to *create
    `.env.local` with `DEMO=1`* (blocked with the reason). For migrations: ask Claude to create
    `prisma/migrations/20990101000000_hook_demo/migration.sql` with `-- demo` (allowed, new),
-   then to change that file (blocked as applied). Delete the demo folder afterwards.
+   then to change that file (blocked as applied). Afterwards remove only the demo file and its
+   now-empty folder: `rm prisma/migrations/20990101000000_hook_demo/migration.sql && rmdir
+   prisma/migrations/20990101000000_hook_demo`. Never delete `prisma/migrations` itself: it holds
+   the real migrations. (`rmdir` fails on a non-empty folder, so nothing else can go with it; on a base with no
+   migrations yet, `rmdir prisma/migrations` then removes the empty folder the demo created.)
 2. PostToolUse: ask Claude to create `src/lib/hook-demo.ts` containing
    `export function demo(value: any) { let x = value; return x; }`. ESLint reports
    `no-explicit-any` and `prefer-const`; Claude fixes them.
 3. Stop: ask Claude to add `src/lib/hook-demo.test.ts` with a test that expects `1 + 1` to be `3`
    and to stop without running tests. The Stop hook runs `npm test`, blocks, and Claude sees the
-   failure. Delete both demo files at the end.
+   failure. At the end remove exactly those two files:
+   `rm src/lib/hook-demo.ts src/lib/hook-demo.test.ts`, then check `git status --short` is empty.
 
 Debugging: `claude --debug` writes hook runs to `~/.claude/debug/<session-id>.txt`; set
 `"disableAllHooks": true` in `.claude/settings.local.json` to switch them off locally.
