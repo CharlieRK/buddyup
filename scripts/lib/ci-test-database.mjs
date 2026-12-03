@@ -67,6 +67,20 @@ export function checkTestDatabaseUrl(env) {
     }
   }
 
+  // The Prisma CLI prefers DIRECT_DATABASE_URL for migrations (#3), so `prisma migrate deploy` in this job
+  // would go wherever it points. It must be empty or the test database itself.
+  const directUrl = (env.DIRECT_DATABASE_URL ?? "").trim();
+  if (directUrl !== "") {
+    const direct = parsePostgresUrl(directUrl);
+    if (!direct.url || identity(direct.url) !== identity(url)) {
+      return {
+        ok: false,
+        reason:
+          "DIRECT_DATABASE_URL is set to another database; leave it empty in the test job or point it at the test database.",
+      };
+    }
+  }
+
   return { ok: true, host, database };
 }
 
