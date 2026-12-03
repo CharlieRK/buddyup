@@ -3,21 +3,27 @@
 // check exactly what would run, on which file, and with which flags.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, mkdirSync, statSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { makeProject, writeFile, runHook, toolEvent } from "./test-helpers.mjs";
 
 const SCRIPT = "lint-edited-file.mjs";
 
-// A fake CLI: appends its arguments to <root>/<name>.log, prints a message and exits with
-// the code in FAKE_<NAME>_EXIT (default 0).
+// A fake CLI package (node_modules/<name>/package.json + bin script, like the real ones): appends
+// its arguments to <root>/<name>.log, prints a message and exits with FAKE_<NAME>_EXIT (default 0).
+// The hook runs it with `node <bin>`, never through a shell (security review #3).
 function fakeBin(root, name) {
   const envVar = `FAKE_${name.toUpperCase()}_EXIT`;
+  writeFile(root, `node_modules/${name}/package.json`, JSON.stringify({ name, bin: { [name]: "./bin/cli.js" } }));
   writeFile(
     root,
-    `node_modules/.bin/${name}`,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> "${root}/${name}.log"\necho "${name} says: problem in $*"\nexit "\${${envVar}:-0}"\n`,
-    0o755,
+    `node_modules/${name}/bin/cli.js`,
+    `const fs = require("fs");
+const args = process.argv.slice(2).join(" ");
+fs.appendFileSync(${JSON.stringify(root)} + "/${name}.log", args + "\\n");
+console.log("${name} says: problem in " + args);
+process.exit(Number(process.env.${envVar} || 0));
+`,
   );
 }
 
@@ -51,7 +57,7 @@ describe("PostToolUse lint: which files", () => {
     const result = edited(project, "src/lib/thing.ts");
     assert.equal(result.code, 0, result.stderr);
     const file = path.join(project.root, "src/lib/thing.ts");
-    assert.deepEqual(calls(project.root, "eslint"), [`--no-warn-ignored ${file}`]);
+    assert.deepEqual(calls(project.root, "eslint"), [`--no-warn-ignored -- ${file}`]);
     assert.deepEqual(calls(project.root, "prettier"), [`--check ${file}`]);
   });
 
@@ -81,6 +87,16 @@ describe("PostToolUse lint: which files", () => {
     edited(project, "node_modules/pkg/index.js");
     edited(project, "src/generated/prisma/client.ts");
     assert.deepEqual(calls(project.root, "eslint"), []);
+  });
+
+  test("skips files outside the Claude project even if they have their own node_modules (security review #2)", () => {
+    const project = setup();
+    const outside = setup();
+    const file = writeFile(outside.root, "src/a.ts", "x");
+    const result = runHook(SCRIPT, toolEvent("PostToolUse", "Write", { file_path: file, content: "x" }), project);
+    assert.equal(result.code, 0);
+    assert.deepEqual(calls(outside.root, "eslint"), []);
+    assert.deepEqual(readdirSync(project.stateDir), []);
   });
 
   test("skips files outside any npm project", () => {
@@ -169,5 +185,24 @@ describe("PostToolUse lint: records code edits for the Stop hook", () => {
     );
     assert.deepEqual(readdirSync(project.stateDir).sort(), ["inner"]);
     assert.equal(readdirSync(dir).length, 1);
+  });
+
+  test("creates the state folder private to the user (0700)", () => {
+    const project = setup();
+    const dir = path.join(project.root, "fresh-state");
+    const file = writeFile(project.root, "src/a.ts", "x");
+    runHook(SCRIPT, toolEvent("PostToolUse", "Write", { file_path: file, content: "x" }), { ...project, stateDir: dir });
+    assert.equal(statSync(dir).mode & 0o777, 0o700);
+  });
+
+  test("refuses a state folder that is a symlink (security review #1)", () => {
+    const project = setup();
+    const target = path.join(project.root, "elsewhere");
+    mkdirSync(target);
+    const link = path.join(project.root, "linked-state");
+    symlinkSync(target, link);
+    const file = writeFile(project.root, "src/a.ts", "x");
+    runHook(SCRIPT, toolEvent("PostToolUse", "Write", { file_path: file, content: "x" }), { ...project, stateDir: link });
+    assert.deepEqual(readdirSync(target), []);
   });
 });

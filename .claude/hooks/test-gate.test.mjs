@@ -131,6 +131,15 @@ describe("Stop gate: environment and input", () => {
     assert.equal(result.code, 1);
   });
 
+  test("ignores state roots outside the Claude project (tampered state, security review #1)", () => {
+    const project = setup();
+    const evil = setup();
+    writeFile(project.stateDir, "test-session.json", JSON.stringify({ roots: [evil.root], blocks: 0 }));
+    const result = stop(project);
+    assert.equal(result.code, 0);
+    assert.equal(runs(evil), 0);
+  });
+
   test("a deleted project folder does not crash the gate", () => {
     const project = setup();
     editCode(project);
