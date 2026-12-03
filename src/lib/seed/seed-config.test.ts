@@ -58,6 +58,12 @@ describe("assertSeedAllowed (#20, dev/preview only)", () => {
     }
   });
 
+  it("needs dev, preview, local or test as a whole word in the name, not inside another word", () => {
+    for (const name of ["latest", "devices", "contest_prod", "localhost_prod"]) {
+      expect(() => assertSeedAllowed({ DATABASE_URL: url(NEON, name) })).toThrow(/SEED_DATABASE/);
+    }
+  });
+
   it("allows another database only when SEED_DATABASE names its host and database", () => {
     expect(() => assertSeedAllowed({ DATABASE_URL: url(NEON, "neondb"), SEED_DATABASE: `${NEON}/neondb` })).not.toThrow();
   });
