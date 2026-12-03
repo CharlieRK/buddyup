@@ -96,13 +96,13 @@ new migrations), then `next build`. `npm install` runs `prisma generate` itself 
 
 | Variable | Production | Preview | Notes |
 |---|---|---|---|
-| `DATABASE_URL` | Neon `main` branch, **pooled** host | Neon `preview` branch, **pooled** host | Used by the running app |
-| `DIRECT_DATABASE_URL` | Neon `main` branch, **direct** host | Neon `preview` branch, **direct** host | Used only by `prisma migrate deploy` |
+| `DATABASE_URL` | Neon `production` branch, **pooled** host | Neon `preview` branch, **pooled** host | Used by the running app |
+| `DIRECT_DATABASE_URL` | Neon `production` branch, **direct** host | Neon `preview` branch, **direct** host | Used only by `prisma migrate deploy` |
 | `AUTH_SECRET` | its own value | a different value | `openssl rand -base64 32` |
 
 Never set `SEED_PASSWORD`, `SEED_DATABASE`, `E2E_*` or `TEST_DATABASE_URL` in Vercel. Auth.js
 trusts the host on Vercel by itself, so `AUTH_URL` isn't needed.
 
 All PRs share the `preview` database. A PR that adds a migration applies it there when it builds,
-so after such a PR is closed without merging, reset the `preview` branch from `main` in Neon
+so after such a PR is closed without merging, reset the `preview` branch from `production` in Neon
 (Branches → `preview` → Reset from parent).
