@@ -129,3 +129,22 @@ git push -u origin feature/<issue>-<short-desc>
 ```
 
 Then open a PR (`Closes #<issue>`) and ask your partner to review. See AGENTS.md section 6.
+
+## 8. Deployment (Vercel, #3)
+
+Vercel builds every push. `main` goes to Production; every PR gets its own Preview URL, posted on
+the PR by the Vercel bot. The build runs `npm run vercel-build`: `prisma migrate deploy` (applies
+new migrations), then `next build`. `npm install` runs `prisma generate` itself (`postinstall`).
+
+| Variable | Production | Preview | Notes |
+|---|---|---|---|
+| `DATABASE_URL` | Neon `production` branch, **pooled** host | Neon `preview` branch, **pooled** host | Used by the running app |
+| `DIRECT_DATABASE_URL` | Neon `production` branch, **direct** host | Neon `preview` branch, **direct** host | Used only by `prisma migrate deploy` |
+| `AUTH_SECRET` | its own value | a different value | `openssl rand -base64 32` |
+
+Never set `SEED_PASSWORD`, `SEED_DATABASE`, `E2E_*` or `TEST_DATABASE_URL` in Vercel. Auth.js
+trusts the host on Vercel by itself, so `AUTH_URL` isn't needed.
+
+All PRs share the `preview` database. A PR that adds a migration applies it there when it builds,
+so after such a PR is closed without merging, reset the `preview` branch from `production` in Neon
+(Branches → `preview` → Reset from parent).

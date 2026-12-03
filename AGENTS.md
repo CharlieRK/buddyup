@@ -343,8 +343,10 @@ classes (`bg-surface`, `text-muted`, `border-line`, ...). **Never hard-code hex 
 
 - **Board**: https://github.com/users/CharlieRK/projects/1 — columns Backlog → Sprint Todo →
   In Progress → In Review → Done. P3 phases (see `docs/p3/proposal.md`): Setup Nov 18–20,
-  milestone "P3 Sprint 1" (Nov 21 – Nov 28), milestone "P3 Sprint 2" (Nov 29 – Dec 4),
-  polish Dec 5–7, due Dec 8. Issues labeled `scope:stretch` are only picked up if time allows.
+  milestone "P3 Sprint 1" (Nov 21 – Nov 28), milestone "P3 Sprint 2" (Nov 29 – Dec 9: the web
+  MVP and every required P3 item done by Wed Dec 9, Sijia's last working day), stretch Dec 10–13,
+  polish Dec 14–15, submit the evening of Tue Dec 15 (due Dec 16). Issues labeled `scope:stretch`
+  are only picked up in the stretch window.
 - **One branch per issue**, created from up-to-date `main`:
   `feature/<issue>-<short-desc>`, `fix/<issue>-...`, `chore/<issue>-...`, `docs/<issue>-...`
   (e.g. `feature/7-create-activity`). Never commit directly to `main`.
@@ -425,6 +427,8 @@ classes (`bg-surface`, `text-muted`, `border-line`, ...). **Never hard-code hex 
 
 ## Changelog
 
+- **v3.2 — 2026-12-03**: The P3 deadline is Dec 16, not Dec 8 (#51). Sprint 2 runs to Dec 9
+  (Sijia is unavailable after that), stretch scope Dec 10–13, polish Dec 14–15, submit Dec 15.
 - **v3.1 — 2026-12-02**: Follow-ups from the PR #29 review and the dependency audit:
   - Route handler order is auth → rate limit → body → Zod → service (v3 said parse before auth).
   - Added `429`, the 400-for-oversized-body rule, and the Auth.js `/api/auth/*` exception.

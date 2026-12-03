@@ -1,6 +1,10 @@
-# BuddyUp P3: Sijia's task guide (Dec 1 – Dec 8)
+# BuddyUp P3: Sijia's task guide (Dec 1 – Dec 9)
 
-For: Sijia Chen (@Sijia711) · From: Haoran (@CharlieRK) · Written: Tue Dec 1, 2026 · **Due: Tue Dec 8**
+For: Sijia Chen (@Sijia711) · From: Haoran (@CharlieRK) · Written: Tue Dec 1, 2026 · **Due: Wed Dec 9** (your last working day)
+
+> **Update, Dec 3 (#51):** the project is due Dec 16, but you can't work after Dec 9, so every
+> task here, including your part of the deliverables (T15), is now due **Wed Dec 9**. The per-task
+> dates below are the original plan; anything later than Dec 9 moves up to Dec 9 at the latest.
 
 This file is everything you own for P3, in the order to do it. You can read it yourself or give
 it to Claude Code. Each task has a **Claude Code prompt** you can paste as is.
@@ -879,12 +883,12 @@ Don't edit any files.
 
 ### T15 — Blog post, sprint docs, standups, reflection (your part of #28)
 
-Due Mon Dec 7 so we have Dec 8 as buffer. **Write only true things:** don't backdate standups or
+Due Wed Dec 9, your last working day. **Write only true things:** don't backdate standups or
 invent meetings. If Sprint 1 standups didn't happen, say so in the retro.
 
 | Deliverable | Where | Notes |
 |---|---|---|
-| Standups (3+ per sprint, each of us) | `docs/p3/standups.md` | Date, Yesterday / Today / Blockers. Start today (Sprint 2 runs Nov 29 – Dec 4) and keep going to Dec 7. |
+| Standups (3+ per sprint, each of us) | `docs/p3/standups.md` | Date, Yesterday / Today / Blockers. Start today (Sprint 2 runs Nov 29 – Dec 9) and keep going to Dec 9. |
 | Sprint 1 and 2 docs | `docs/p3/sprints/sprint-1.md`, `sprint-2.md` | Planning (goal, issues, owners, points) and retro (went well / didn't / what we changed), with links to PRs. |
 | Blog post | `docs/p3/blog-post.md` (and wherever the course says to publish) | Suggested angle: "What changed when Claude Code had rules, hooks, skills and sub-agents" with 2–3 concrete examples from your PRs (e.g. the Zod code-point surprise in HW4, the security-reviewer catching something). |
 | Individual reflection | `docs/p3/reflections/sijia.md` | Follow the course prompt. |
