@@ -8,7 +8,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { readHookInput, absolutePath, findPackageRoot, isCodeFile, loadState, saveState, tail } from "./lib.mjs";
+import {
+  readHookInput,
+  absolutePath,
+  realPath,
+  projectDir,
+  isInside,
+  findPackageRoot,
+  isCodeFile,
+  loadState,
+  saveState,
+  tail,
+} from "./lib.mjs";
 
 const ESLINT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const PRETTIER_EXTENSIONS = new Set([...ESLINT_EXTENSIONS, ".css", ".json"]);
@@ -27,7 +38,6 @@ const PRETTIER_CONFIGS = [
   "prettier.config.cjs",
   "prettier.config.ts",
 ];
-const IS_WINDOWS = process.platform === "win32";
 
 function hasPrettierConfig(root) {
   if (PRETTIER_CONFIGS.some((name) => existsSync(path.join(root, name)))) return true;
@@ -38,17 +48,25 @@ function hasPrettierConfig(root) {
   }
 }
 
+// Resolves the package's own JS entry point (e.g. node_modules/eslint/bin/eslint.js) and runs
+// it with this Node binary: no .cmd shims and no shell on any platform (security review #3).
 function localBin(root, name) {
-  const bin = path.join(root, "node_modules", ".bin", IS_WINDOWS ? `${name}.cmd` : name);
-  return existsSync(bin) ? bin : null;
+  const pkgDir = path.join(root, "node_modules", name);
+  try {
+    const { bin } = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+    const entry = typeof bin === "string" ? bin : bin?.[name];
+    if (typeof entry !== "string") return null;
+    const file = path.resolve(pkgDir, entry);
+    return isInside(pkgDir, file) && existsSync(file) ? file : null;
+  } catch {
+    return null;
+  }
 }
 
 function run(bin, args, root) {
-  const quoted = IS_WINDOWS ? args.map((a) => `"${a}"`) : args;
-  const result = spawnSync(bin, quoted, {
+  const result = spawnSync(process.execPath, [bin, ...args], {
     cwd: root,
     encoding: "utf8",
-    shell: IS_WINDOWS,
     timeout: 50_000,
     env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
   });
@@ -64,8 +82,11 @@ if (!input) {
 const rawPath = input.tool_input?.file_path;
 if (typeof rawPath !== "string" || rawPath === "") process.exit(0);
 
-const file = absolutePath(rawPath, input);
+const file = realPath(absolutePath(rawPath, input));
 if (!isCodeFile(file)) process.exit(0);
+// Files outside the checkout (scratch folders in /tmp, other repos) are never linted, recorded
+// or tested: their node_modules could hold anyone's code (security review #2).
+if (!isInside(projectDir(input), file)) process.exit(0);
 const root = findPackageRoot(file);
 if (!root) process.exit(0);
 
@@ -79,7 +100,7 @@ const problems = [];
 
 const eslint = ESLINT_EXTENSIONS.has(ext) ? localBin(root, "eslint") : null;
 if (eslint) {
-  const result = run(eslint, ["--no-warn-ignored", file], root);
+  const result = run(eslint, ["--no-warn-ignored", "--", file], root);
   if (!result.ok) problems.push(`ESLint found problems in ${rel}:\n${tail(result.output)}`);
 }
 

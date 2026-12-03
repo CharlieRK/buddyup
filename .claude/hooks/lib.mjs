@@ -1,6 +1,16 @@
 // Shared helpers for BuddyUp's Claude Code hooks (#22). No dependencies: hooks must work
 // before `npm ci` and must never install anything.
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, realpathSync } from "node:fs";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  rmSync,
+  existsSync,
+  realpathSync,
+  lstatSync,
+  readlinkSync,
+  chmodSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -20,21 +30,46 @@ export function absolutePath(filePath, input) {
 }
 
 // Follows symlinks on the deepest part of the path that exists, so a link to .env or a
-// "dir/../" detour lands on the real target. Never reads file contents.
-export function realPath(absPath) {
+// "dir/../" detour lands on the real target. A dangling link is followed to where it would
+// create the file. Never reads file contents.
+export function realPath(absPath, depth = 0) {
+  if (depth > 40) return absPath;
   const missing = [];
   let current = absPath;
-  while (!existsSync(current)) {
+  for (;;) {
+    let stat = null;
+    try {
+      stat = lstatSync(current);
+    } catch {
+      // Doesn't exist yet: look at the parent.
+    }
+    if (stat?.isSymbolicLink()) {
+      const target = path.resolve(path.dirname(current), readlinkSync(current));
+      return realPath(path.join(target, ...missing), depth + 1);
+    }
+    if (stat) {
+      try {
+        return path.join(realpathSync(current), ...missing);
+      } catch {
+        return absPath;
+      }
+    }
     const parent = path.dirname(current);
     if (parent === current) return absPath;
     missing.unshift(path.basename(current));
     current = parent;
   }
-  try {
-    return path.join(realpathSync(current), ...missing);
-  } catch {
-    return absPath;
-  }
+}
+
+// The checkout Claude Code was started in. Hooks only lint, record and test inside it.
+export function projectDir(input) {
+  const dir = process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" ? input.cwd : process.cwd());
+  return realPath(path.resolve(dir));
+}
+
+export function isInside(dir, filePath) {
+  const rel = path.relative(dir, filePath);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
 export function findPackageRoot(filePath) {
@@ -58,18 +93,35 @@ export function isCodeFile(filePath) {
 }
 
 // Per-session state shared by the PostToolUse and Stop hooks. Lives in the OS temp folder,
-// not the repo, so it never shows up in git status.
+// not the repo, so it never shows up in git status. The folder must be a real directory owned
+// by this user with mode 0700, otherwise state is ignored: on a shared /tmp another user could
+// pre-create it and plant roots for the Stop hook to run `npm test` in (security review #1).
 function stateFile(sessionId) {
   const dir = process.env.BUDDYUP_HOOK_STATE_DIR || path.join(tmpdir(), "buddyup-claude-hooks");
   const safeId = String(sessionId || "unknown").replace(/[^A-Za-z0-9_-]/g, "_");
   return { dir, file: path.join(dir, `${safeId}.json`) };
 }
 
+function privateStateDir(dir, create) {
+  try {
+    if (create) mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const stat = lstatSync(dir);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    if (typeof process.getuid === "function" && stat.uid !== process.getuid()) return false;
+    if ((stat.mode & 0o077) !== 0) chmodSync(dir, 0o700);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loadState(sessionId) {
-  const { file } = stateFile(sessionId);
+  const { dir, file } = stateFile(sessionId);
+  if (!privateStateDir(dir, false)) return { roots: [], blocks: 0 };
   try {
     const state = JSON.parse(readFileSync(file, "utf8"));
-    return { roots: Array.isArray(state.roots) ? state.roots : [], blocks: Number(state.blocks) || 0 };
+    const roots = Array.isArray(state.roots) ? state.roots.filter((root) => typeof root === "string") : [];
+    return { roots, blocks: Number(state.blocks) || 0 };
   } catch {
     return { roots: [], blocks: 0 };
   }
@@ -77,8 +129,8 @@ export function loadState(sessionId) {
 
 export function saveState(sessionId, state) {
   const { dir, file } = stateFile(sessionId);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(file, JSON.stringify(state));
+  if (!privateStateDir(dir, true)) return;
+  writeFileSync(file, JSON.stringify(state), { mode: 0o600 });
 }
 
 export function clearState(sessionId) {

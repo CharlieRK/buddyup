@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { readHookInput, loadState, saveState, clearState, tail } from "./lib.mjs";
+import { readHookInput, loadState, saveState, clearState, tail, projectDir, isInside, realPath } from "./lib.mjs";
 
 const MAX_BLOCKS = 3;
 
@@ -48,7 +48,10 @@ if (blocks >= MAX_BLOCKS) {
 
 const warnings = [];
 const failures = [];
+const project = projectDir(input);
 for (const root of state.roots) {
+  // Only ever test inside the checkout Claude Code was started in (security review #1).
+  if (!isInside(project, realPath(root))) continue;
   if (!existsSync(path.join(root, "package.json"))) continue;
   if (!existsSync(path.join(root, "node_modules"))) {
     warnings.push(`Test gate (#22): skipped npm test in ${root} because node_modules is missing. Run \`npm ci\` yourself; the hook never installs.`);

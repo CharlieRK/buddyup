@@ -31,8 +31,12 @@ function envFileReason(filePath) {
   );
 }
 
+// --literal-pathspecs: a "*" or "?" in a new folder name is a file name, not a glob (review #6).
 function isTrackedByGit(cwd, paths) {
-  const result = spawnSync("git", ["-C", cwd, "ls-files", "--", ...paths], { encoding: "utf8" });
+  const result = spawnSync("git", ["--literal-pathspecs", "-C", cwd, "ls-files", "--", ...paths], {
+    encoding: "utf8",
+    timeout: 5_000,
+  });
   return result.status === 0 && result.stdout.trim() !== "";
 }
 
@@ -68,20 +72,32 @@ function migrationReason(filePath) {
   return null;
 }
 
-const input = readHookInput();
-if (!input) block("could not read the hook input as JSON, so the edit was stopped to be safe.");
-if (!FILE_TOOLS.has(input.tool_name)) process.exit(0);
+function main() {
+  const input = readHookInput();
+  if (!input) block("could not read the hook input as JSON, so the edit was stopped to be safe.");
+  if (!FILE_TOOLS.has(input.tool_name)) process.exit(0);
 
-const toolInput = input.tool_input ?? {};
-const rawPath = toolInput.file_path ?? toolInput.notebook_path;
-if (typeof rawPath !== "string" || rawPath.trim() === "") {
-  block(`${input.tool_name} was called without a file path, so it could not be checked.`);
+  // Check every path field the tool might write to, not just the first one (review #7).
+  const toolInput = input.tool_input ?? {};
+  const rawPaths = ["file_path", "notebook_path"]
+    .map((key) => toolInput[key])
+    .filter((value) => typeof value === "string" && value.trim() !== "");
+  if (rawPaths.length === 0) block(`${input.tool_name} was called without a file path, so it could not be checked.`);
+
+  // Check both the normalized path and its symlink-resolved target.
+  for (const rawPath of rawPaths) {
+    const resolved = absolutePath(rawPath, input);
+    for (const candidate of new Set([resolved, realPath(resolved)])) {
+      const reason = envFileReason(candidate) ?? migrationReason(candidate);
+      if (reason) block(reason);
+    }
+  }
+  process.exit(0);
 }
 
-// Check both the normalized path and its symlink-resolved target.
-const resolved = absolutePath(rawPath, input);
-for (const candidate of new Set([resolved, realPath(resolved)])) {
-  const reason = envFileReason(candidate) ?? migrationReason(candidate);
-  if (reason) block(reason);
+// An unexpected error must not let the edit through (exit 1 would be non-blocking; review #5).
+try {
+  main();
+} catch (error) {
+  block(`the guard hit an unexpected error (${error instanceof Error ? error.name : "unknown"}), so the edit was stopped to be safe.`);
 }
-process.exit(0);
