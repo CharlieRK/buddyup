@@ -50,9 +50,9 @@ We use three databases. They all use the same migrations:
 
 | Database | Where | Used by |
 |---|---|---|
-| Production | Neon project `buddyup`, branch `main` | Vercel Production (`DATABASE_URL` in Vercel) |
+| Production | Neon project `Charlie-buddyup`, branch `production` | Vercel Production (see §8 "Deployment" once #3 is in) |
 | Dev | Neon branch `dev` (or a local Postgres) | your `.env` `DATABASE_URL`, `npm run dev`, E2E |
-| Test | a separate Neon branch or local Postgres database | `TEST_DATABASE_URL`, real-database tests only |
+| Test | Neon branch `test` (a database named e.g. `buddyup_test`, not the default `neondb`) or a local Postgres database | `TEST_DATABASE_URL`, real-database tests only |
 
 After pulling new migrations, apply them to your dev database:
 
@@ -72,8 +72,9 @@ doesn't keep.
 
 The real-database tests (`src/**/*.integration.test.ts`) apply the migrations themselves and run
 only when `TEST_DATABASE_URL` is set. They delete every row, so use a throwaway database. They
-refuse to start unless the database name contains `test` (e.g. `buddyup_test`) and it isn't the
-same database as `DATABASE_URL`:
+refuse to start unless the database name contains `test` as a word (e.g. `buddyup_test`, not
+`latest`) and it isn't the same database as `DATABASE_URL` or `DIRECT_DATABASE_URL` (a Neon pooled
+and direct host of one database count as the same):
 
 ```bash
 TEST_DATABASE_URL="postgresql://..." npm test        # macOS / Linux
