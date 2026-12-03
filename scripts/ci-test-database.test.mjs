@@ -99,6 +99,42 @@ test("refuses other schemes and unparsable values", () => {
   assertRefused(check("not a url"), /not a valid/);
 });
 
+// The Prisma CLI prefers DIRECT_DATABASE_URL for migrations (#3), so in the test job it must be empty or
+// the test database itself; otherwise `migrate deploy` would go to that other database (#44 review E1).
+function checkWithDirect(directUrl) {
+  return checkTestDatabaseUrl({
+    TEST_DATABASE_URL: CI_TEST_URL,
+    DATABASE_URL: CI_DUMMY_DATABASE_URL,
+    DIRECT_DATABASE_URL: directUrl,
+  });
+}
+
+test("accepts an unset or empty DIRECT_DATABASE_URL", () => {
+  assert.equal(checkWithDirect(undefined).ok, true);
+  assert.equal(checkWithDirect("").ok, true);
+  assert.equal(checkWithDirect("   ").ok, true);
+});
+
+test("accepts DIRECT_DATABASE_URL pointing at the test database, whatever the credentials", () => {
+  assert.equal(checkWithDirect(CI_TEST_URL).ok, true);
+  assert.equal(checkWithDirect("postgresql://other:creds@LOCALHOST/buddyup_test").ok, true);
+});
+
+test("refuses a DIRECT_DATABASE_URL that points at any other database", () => {
+  assertRefused(checkWithDirect("postgresql://u:p@ep-x.us-east-2.aws.neon.tech/neondb"), /DIRECT_DATABASE_URL/);
+  assertRefused(checkWithDirect("postgresql://ci_test:ci_test@localhost:5432/buddyup_dev"), /DIRECT_DATABASE_URL/);
+  assertRefused(checkWithDirect("postgresql://ci_test:ci_test@localhost:5433/buddyup_test"), /DIRECT_DATABASE_URL/);
+  assertRefused(checkWithDirect("not a url"), /DIRECT_DATABASE_URL/);
+});
+
+test("the DIRECT_DATABASE_URL refusal doesn't print that URL", () => {
+  const result = checkWithDirect("postgresql://prod_user:hunter2-secret@ep-prod-db.us-east-2.aws.neon.tech/neondb");
+  assert.equal(result.ok, false);
+  for (const leaked of ["hunter2-secret", "prod_user", "ep-prod-db", "postgresql://"]) {
+    assert.ok(!result.reason.includes(leaked), `reason leaks ${leaked}: ${result.reason}`);
+  }
+});
+
 test("no refusal reason contains the URL, the password or the host", () => {
   const secretish = "postgresql://prod_user:hunter2-secret@ep-prod-db.us-east-2.aws.neon.tech/neondb?sslmode=require";
   const cases = [
@@ -174,6 +210,15 @@ test("check-url exits 1 without printing the refused URL", () => {
   assert.equal(r.status, 1);
   const out = r.stdout + r.stderr;
   assert.match(out, /Neon/);
+  for (const leaked of ["hunter2-secret", "prod_user", "ep-prod-db"]) assert.ok(!out.includes(leaked), out);
+});
+
+test("check-url exits 1 when DIRECT_DATABASE_URL is another database, without printing it", () => {
+  const direct = "postgresql://prod_user:hunter2-secret@ep-prod-db.us-east-2.aws.neon.tech/neondb";
+  const r = runCli(["check-url"], { TEST_DATABASE_URL: CI_TEST_URL, DIRECT_DATABASE_URL: direct });
+  assert.equal(r.status, 1);
+  const out = r.stdout + r.stderr;
+  assert.match(out, /DIRECT_DATABASE_URL/);
   for (const leaked of ["hunter2-secret", "prod_user", "ep-prod-db"]) assert.ok(!out.includes(leaked), out);
 });
 
