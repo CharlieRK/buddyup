@@ -20,7 +20,8 @@ export function resolveSeedPassword(env: SeedEnv): string {
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-const DEV_DATABASE_NAME = /dev|preview|local|test/i;
+// A whole word, so "latest" or "devices" don't count as a development database.
+const DEV_DATABASE_NAME = /(^|[_-])(dev|preview|local|test)([_-]|$)/i;
 
 // The seed creates an ADMIN and demo accounts that share one known password, so it must only touch
 // a database that is clearly not production. VERCEL_ENV alone isn't enough (it is unset locally),
