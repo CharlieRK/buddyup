@@ -24,8 +24,13 @@ on:
 
 permissions: {}
 
+# One review per PR at a time: a newer review event cancels an older run. A label event for any label
+# other than "ai-review" gets its own group (its run_id), so adding an unrelated label (also at `opened`
+# time) never cancels a running review; that run then skips itself in the job's `if` (#44 review, E2).
 concurrency:
-  group: ai-review-${{ github.event.pull_request.number }}
+  group: >-
+    ai-review-${{ github.event.pull_request.number }}-${{
+    (github.event.action != 'labeled' || github.event.label.name == 'ai-review') && 'review' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
