@@ -95,7 +95,11 @@ GitHub token (never commit it, never paste it into Claude Code or a channel):
    stop and ask your partner before using a broader token.
 3. Store it as an environment variable, then open a new terminal:
    - macOS / Linux: add `export GITHUB_PAT="<token>"` to `~/.zshrc` (or your shell profile).
-   - Windows (PowerShell): `[Environment]::SetEnvironmentVariable("GITHUB_PAT", "<token>", "User")`.
+   - Windows (PowerShell 7.1+): run the line below and paste the token at the masked prompt. Don't type
+     the token into the command itself: PowerShell saves typed commands to its history file.
+     `[Environment]::SetEnvironmentVariable("GITHUB_PAT", (Read-Host "GitHub token" -MaskInput), "User")`
+     Older Windows PowerShell has no `-MaskInput`: use Start → "Edit environment variables for your
+     account" → New, name `GITHUB_PAT`.
 4. Start `claude` in the repo. It asks you to approve the project's MCP servers the first time; approve
    `github` and `playwright`. Check with `/mcp` or `claude mcp list`.
 
