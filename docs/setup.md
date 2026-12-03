@@ -63,8 +63,17 @@ npm run db:migrate
 To change the schema, edit `prisma/schema.prisma` and run
 `npm run db:migrate -- --name <what-changed>`. Never edit a migration that is already on `main`.
 
+**Neon connection strings.** Neon gives each branch two hosts. Use the **pooled** one (its host
+name contains `-pooler`) for the running app, i.e. `DATABASE_URL` in Vercel and in `.env`: every
+Vercel instance opens its own small connection pool, and Neon's pooler keeps the total under the
+connection limit. Run migrations (`npm run db:migrate`, `prisma migrate deploy`) with the
+**direct** host (the same string without `-pooler`), because migrations need a session the pooler
+doesn't keep.
+
 The real-database tests (`src/**/*.integration.test.ts`) apply the migrations themselves and run
-only when `TEST_DATABASE_URL` is set. They delete every row, so use a throwaway database:
+only when `TEST_DATABASE_URL` is set. They delete every row, so use a throwaway database. They
+refuse to start unless the database name contains `test` (e.g. `buddyup_test`) and it isn't the
+same database as `DATABASE_URL`:
 
 ```bash
 TEST_DATABASE_URL="postgresql://..." npm test        # macOS / Linux
