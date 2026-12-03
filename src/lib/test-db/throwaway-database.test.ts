@@ -44,6 +44,34 @@ describe("assertThrowawayDatabase", () => {
     );
   });
 
+  it("refuses the same database as DATABASE_URL when one URL is Neon's pooled host and the other the direct one", () => {
+    const direct = "postgresql://a:b@ep-x-1.us-east-2.aws.neon.tech/buddyup_test";
+    const pooled = "postgresql://c:d@ep-x-1-pooler.us-east-2.aws.neon.tech/buddyup_test?sslmode=require";
+    expect(() => assertThrowawayDatabase({ TEST_DATABASE_URL: direct, DATABASE_URL: pooled })).toThrow(
+      /same database as DATABASE_URL/,
+    );
+  });
+
+  it("refuses the same database as DIRECT_DATABASE_URL, pooled or direct", () => {
+    const direct = "postgresql://a:b@ep-x-1.us-east-2.aws.neon.tech/buddyup_test";
+    const pooled = "postgresql://c:d@ep-x-1-pooler.us-east-2.aws.neon.tech/buddyup_test";
+    expect(() => assertThrowawayDatabase({ TEST_DATABASE_URL: direct, DIRECT_DATABASE_URL: direct })).toThrow(
+      /same database as DIRECT_DATABASE_URL/,
+    );
+    expect(() => assertThrowawayDatabase({ TEST_DATABASE_URL: pooled, DIRECT_DATABASE_URL: direct })).toThrow(
+      /same database as DIRECT_DATABASE_URL/,
+    );
+  });
+
+  it("accepts test as a whole word in the name and refuses names that only contain it", () => {
+    for (const name of ["test", "buddyup_test", "buddyup-test-2", "TEST-ci"]) {
+      expect(assertThrowawayDatabase({ TEST_DATABASE_URL: url(name) })).toBe(url(name));
+    }
+    for (const name of ["latest", "contest", "buddyuptest", "testdb"]) {
+      expect(() => assertThrowawayDatabase({ TEST_DATABASE_URL: url(name) })).toThrow(/name must contain "test"/);
+    }
+  });
+
   it("refuses a database whose name doesn't say test", () => {
     expect(() => assertThrowawayDatabase({ TEST_DATABASE_URL: url("buddyup") })).toThrow(/name must contain "test"/);
     expect(() => assertThrowawayDatabase({ TEST_DATABASE_URL: url("neondb") })).toThrow(/name must contain "test"/);
@@ -78,6 +106,24 @@ describe("migrateThrowawayDatabase", () => {
         env: expect.objectContaining({ DATABASE_URL: url("buddyup_test") }),
       }),
     );
+  });
+
+  it("points DIRECT_DATABASE_URL at the test database too, because the Prisma CLI prefers it (#3)", () => {
+    const before = process.env.DIRECT_DATABASE_URL;
+    process.env.DIRECT_DATABASE_URL = "postgresql://a:b@ep-dev-1.example.neon.tech/neondb";
+    try {
+      const run = vi.fn();
+      migrateThrowawayDatabase(url("buddyup_test"), run);
+      expect(run).toHaveBeenCalledWith(
+        "npx prisma migrate deploy",
+        expect.objectContaining({
+          env: expect.objectContaining({ DATABASE_URL: url("buddyup_test"), DIRECT_DATABASE_URL: url("buddyup_test") }),
+        }),
+      );
+    } finally {
+      if (before === undefined) delete process.env.DIRECT_DATABASE_URL;
+      else process.env.DIRECT_DATABASE_URL = before;
+    }
   });
 
   it("hides Prisma's error, which names the host and user, behind a generic one", () => {
