@@ -17,6 +17,14 @@ export default function ApiDocsPage() {
         </a>
         .
       </p>
+      <ul className="mt-4 max-w-2xl list-disc space-y-1 pl-5 text-muted">
+        <li>JSON only. Dates are ISO 8601 strings in UTC.</li>
+        <li>
+          Success is <code className="text-ink">{"{ data }"}</code>; an error is{" "}
+          <code className="text-ink">{"{ error: { code, message, fields } }"}</code>.
+        </li>
+        <li>Log in on BuddyUp first: the session cookie signs your calls.</li>
+      </ul>
       <ApiDocs />
     </main>
   );
