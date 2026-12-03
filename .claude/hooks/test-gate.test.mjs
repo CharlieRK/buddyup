@@ -77,6 +77,20 @@ describe("Stop gate: failures", () => {
     assert.match(result.stderr, /rejects a past time/);
   });
 
+  test("strips terminal colour codes from the feedback", () => {
+    const project = setup({ passing: false });
+    writeFile(
+      project.root,
+      "package.json",
+      JSON.stringify({ name: "fake", scripts: { test: "node -e \"console.log('\\u001b[31mFAIL\\u001b[39m red'); process.exit(1)\"" } }),
+    );
+    editCode(project);
+    const result = stop(project);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /FAIL red/);
+    assert.doesNotMatch(result.stderr, /\u001b\[/);
+  });
+
   test("stop_hook_active with no new edits lets Claude stop (no loop, no rerun)", () => {
     const project = setup({ passing: false });
     editCode(project);
