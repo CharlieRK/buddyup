@@ -17,10 +17,12 @@ The options were:
 
 ## Decision
 
-**Relative import (option 2).** The app gets a path alias, such as `@shared/validation/*` →
-`../src/lib/validation/*`, in `mobile/tsconfig.json`. `mobile/metro.config.js` adds that folder
-to `watchFolders`. `zod` is added to `mobile/package.json` at the same exact version as the root
-(`4.6.7`). This setup is added when #32 needs its first schema, not in the scaffold.
+**Relative import (option 2).** The schema files use the web app's `@/` alias for their own
+imports, so the app maps `@/*` → `../src/*` in `mobile/tsconfig.json` (and in Metro's resolver),
+and `mobile/metro.config.js` adds `../src` to `watchFolders`. The app's own code therefore uses a
+different alias, `~/*` → `./src/*`, which the scaffold already sets up. `zod` is added to
+`mobile/package.json` at the same exact version as the root (`4.6.7`). The `@/` mapping and the
+Metro config are added when #32 needs its first schema, not in the scaffold.
 
 ## Why
 
@@ -31,13 +33,18 @@ to `watchFolders`. `zod` is added to `mobile/package.json` at the same exact ver
 - **Workspaces would hoist dependencies.** Expo SDK 58 pins React Native 0.88 and its own Babel
   and Jest presets. Hoisting them next to Next.js 16 and Vitest risks version clashes. With the
   relative import, the app's dependencies stay in `mobile/node_modules`, isolated from the web app.
-- **The schema files are plain TypeScript.** `src/lib/validation/*.ts` imports only `zod`, with no
-  Next.js or `@/` imports, so Metro can bundle them unchanged.
+- **The schema files are plain TypeScript.** Besides `zod`, `src/lib/validation/*.ts` imports
+  only small, framework-free modules through `@/`: `@/lib/constants/categories`,
+  `@/lib/auth/password-policy` and `@/lib/validation/text`. None of them imports Next.js, Prisma
+  or Node APIs, so Metro can bundle them once `@/` resolves to `../src`.
 
 ## Rules that keep this working
 
-- Files in `src/lib/validation/` must import only `zod` (no `@/…`, Next.js or Node APIs). A unit
-  test can enforce this once the mobile app uses the first schema.
+- Files in `src/lib/validation/`, and every module they import, may import only `zod` and other
+  such framework-free modules under `src/lib/` (no Next.js, Prisma, `server-only` or Node APIs).
+  A unit test can enforce this once the mobile app uses the first schema.
+- The app's own code never uses `@/`. That alias belongs to the web app's `src/`, so `~/` is
+  used for `mobile/src/`.
 - `zod` stays on the same exact version in both `package.json` files.
 - If the app ever needs more shared code than the validation folder, revisit workspaces after
   the P3 deadline.
