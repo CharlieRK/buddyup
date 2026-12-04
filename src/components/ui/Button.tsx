@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 
-type ButtonVariant = "primary" | "secondary" | "danger";
+type ButtonVariant = "primary" | "secondary" | "danger" | "danger-soft";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
@@ -11,6 +11,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-ink hover:opacity-90",
   secondary: "border-[1.5px] border-line bg-surface text-ink hover:bg-surface-2",
   danger: "bg-danger text-primary-ink hover:opacity-90",
+  "danger-soft": "bg-danger-soft text-danger hover:opacity-90",
 };
 
 export function Button({
