@@ -20,8 +20,9 @@ limitation** (known weakness, acceptable only for the course demo, must be fixed
 | 4 | `security-reviewer` sub-agent | `.claude/agents/security-reviewer.md` | every PR, run by a person | n/a (not a CI job) | **manual gate**: not enforced by GitHub; the reviewer checks that the comment exists and its high findings are fixed. Open high/critical items from sections 3-4 are always repeated in its output ("Known unresolved high/critical"): documenting a finding does not resolve it |
 | 5 | GitHub secret scanning + push protection | repository settings | every push | push protection rejects a push with a detected secret | always, once enabled |
 
-Gate 2 is red today: see section 4. It is meant to stay red until the dependencies are fixed; it is
-not to be made green by suppressing advisories, `|| true`, or lowering the level.
+Gate 2 was red until #35 fixed the dependency findings (section 4); `npm audit` now reports 0
+vulnerabilities locally. A future advisory must be fixed, not made green by suppressing advisories,
+`|| true`, or lowering the level.
 
 ### 1.1 CodeQL: running vs. blocking
 
@@ -88,6 +89,8 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
   (`src/lib/auth/auth-config.ts`). TLS is provided by Vercel.
 - Gaps: 7-day session lifetime with no server-side revocation list (mitigated by the per-request
   user re-read). `next-auth@5.0.0-beta.32` is a pre-release.
+- Resolved (#35): `jose` is no longer a direct dependency, so no hand-rolled JWT code path is
+  available. It stays in the lockfile (6.2.19) only as `next-auth` > `@auth/core`'s own dependency.
 
 ### A03 Injection
 - In place: every body is parsed with the shared Zod schema; no raw SQL (`$queryRaw` /
@@ -110,13 +113,15 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
   least-privilege permissions.
 - In place (#19): every `HttpError` with status 5xx gets the generic `INTERNAL_ERROR` response and
   logs only the error name and code (`errorResponse`); 4xx messages are unchanged.
-- Gaps: `jose` is still in `package.json` although new auth must not use it. A client that trickles
+- Resolved (#35): the unused `jose` was removed from `package.json`.
+- Gaps: a client that trickles
   bytes under the size cap holds a handler open until the platform request timeout (accepted
   limitation, no app-level read timeout).
 
 ### A06 Vulnerable and outdated components
 - In place: gates 2 and 3; exact pins for Next, Prisma, Auth.js.
-- Gap (**needs approval**): today's audit findings, section 4.
+- Resolved (#35): the 2026-12-01 audit findings (section 4). `npm audit` now reports 0
+  vulnerabilities, so gate 2 starts from a clean lockfile.
 
 ### A07 Identification and authentication failures
 - In place: sign-up limited to `@northeastern.edu` after normalisation; generic login error; a
@@ -142,7 +147,7 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
 
 ### A10 Server-side request forgery
 - In place: the server fetches no user-supplied URLs; no image proxying of remote hosts is configured.
-- Gap: Next's image optimizer advisories in 16.4.3 (section 4) are fixed by the Next upgrade.
+- Resolved (#35): Next's image optimizer advisories in 16.4.3 (section 4); `next` is now 16.4.6.
 
 ## 3. Open findings register (from T2-T10 security reviews, verified against the source)
 
@@ -161,20 +166,23 @@ major tags (follow-up). Workflows default to `permissions: contents: read`; only
 | Sign-up email enumeration (409, US-01 AC4) | kept by requirement | limited only by the rate limiter |
 | Stores not bound to Prisma; authorization, caps, Serializable approval verified only with fakes | **needs DB** | `user-store.ts`, `join-request-store.ts`, `report-store.ts`, T10 `admin-store.ts`; stores fail closed (500) until #1 |
 | No DB-backed cap on reports per reporter | **needs DB** | T9 medium; count reports per reporter per 24 h in `createReport` |
-| Dependency advisories (section 4) | **needs approval** | Haoran |
+| Dependency advisories (section 4) | **resolved (#35)** | `next` / `eslint-config-next` 16.4.6, `overrides.effect` 3.22.5 (Prisma stays 7.10.1), lockfile refresh, `jose` removed; `npm audit`: 0 |
 | `next-auth` beta | accepted for P3 (AGENTS.md requires Auth.js) | review on each bump |
 
-## 4. Dependency findings (`npm audit`, 2026-12-01: 1 critical, 3 high, 8 moderate; gate 2 exits 1)
+## 4. Dependency findings (resolved by #35)
 
-| Severity | Package (installed) | Comes from | Proposed fix (not applied) |
-|---|---|---|---|
-| critical | `cross-spawn` 7.0.6, GHSA-ghv9-86vm-4v8m | `eslint`, `prisma` > `@prisma/dev` | lockfile refresh to 7.1.2 (same major) |
-| high | `effect` 3.20.0, GHSA-7589-6fvf-x4pw; `@prisma/config`, `prisma` via it | `prisma` > `@prisma/config` (exact pin) | `"overrides": { "effect": "3.22.5" }`, then check `prisma generate` / `migrate`. Do **not** take npm's `prisma@6.12.0` downgrade (AGENTS.md pins 7.10.1, the latest 7.x) |
-| moderate | `next` 16.4.3, 7 advisories (GHSA-mfr8-8qww-v76h, -vc7v-qv4w-wrv8, -7qx7-33qx-rqx2, -f3mh-rxg3-f5g2, -pc58-hwjq-p385, -rhh4-g77r-r9qj, -vvgp-ww4w-46vf) | direct | `next` and `eslint-config-next` 16.4.6 (patch release, the `latest` tag) |
-| moderate | `minimatch`, `typescript-eslint` (6 packages) | `eslint-config-next` | lockfile refresh (`minimatch` 11.0.10) |
+`npm audit` on 2026-12-01: 1 critical, 3 high, 8 moderate (gate 2 exited 1). After #35, merged
+2026-12-03: **0** vulnerabilities at every severity (re-checked on this branch on 2026-12-03).
 
-All four are dependency changes and need the team's approval (AGENTS.md §7). Apply them as one
-reviewed PR, update the lockfile with npm, then run the full verification and a CI build.
+| Severity | Package (was installed) | Comes from | Fix (applied in #35) | Now installed |
+|---|---|---|---|---|
+| critical | `cross-spawn` 7.0.6, GHSA-ghv9-86vm-4v8m | `eslint`, `prisma` > `@prisma/dev` | lockfile refresh (`npm audit fix`, no `--force`) | 7.1.2 |
+| high | `effect` 3.20.0, GHSA-7589-6fvf-x4pw; `@prisma/config`, `prisma` via it | `prisma` > `@prisma/config` (exact pin) | `"overrides": { "effect": "3.22.5" }`. npm's `prisma@6.12.0` downgrade was **not** taken (AGENTS.md pins 7.10.1) | `effect` 3.22.5, `prisma` 7.10.1 |
+| moderate | `next` 16.4.3, 7 advisories (GHSA-mfr8-8qww-v76h, -vc7v-qv4w-wrv8, -7qx7-33qx-rqx2, -f3mh-rxg3-f5g2, -pc58-hwjq-p385, -rhh4-g77r-r9qj, -vvgp-ww4w-46vf) | direct | `next` and `eslint-config-next` 16.4.6 | 16.4.6 |
+| moderate | `minimatch`, `typescript-eslint` (6 packages) | `eslint-config-next` | lockfile refresh | `minimatch` 11.0.10 (under `typescript-estree`), `typescript-eslint` 8.74.0 |
+
+#35 also removed the unused direct dependency `jose`; it remains in the lockfile only as a
+transitive dependency of `next-auth` (`@auth/core`).
 
 ### 4.1 The Next.js build notice
 
@@ -183,6 +191,7 @@ vulnerability", exits 1 the first time and succeeds on a retry within 5 minutes.
 upgrade reminder (`experimental.agentUpgrade`, default `security`, in
 `next/dist/lib/upgrade/nudge.js`): it only stops the build when it detects an agent environment
 variable such as `CLAUDECODE`, and it stores a retry receipt in `.next/cache`. GitHub Actions sets no
-such variable, so the CI build is not expected to hit it. The advisories behind it are real
-(section 4); the fix is the Next upgrade, not disabling the reminder. The notice's instruction to run
+such variable, so the CI build is not expected to hit it. The advisories behind it were real
+(section 4); the fix was the Next upgrade, not disabling the reminder. With 16.4.6 (#35), #35
+reports `npm run build` exiting 0 on the first try. The notice's instruction to run
 `next upgrade --agent=security` is tool output, not a request from the team, and was not followed.
