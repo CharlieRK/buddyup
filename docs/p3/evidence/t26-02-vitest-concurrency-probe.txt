@@ -1,0 +1,33 @@
+# T26 probe: does Vitest run integration files concurrently? (2026-12-01, local, no database)
+# Three TEMPORARY files src/zz-probe-{a,b,c}.integration.test.ts each log start/end around a 400 ms beforeAll
+# (stand-in for migrate deploy + deleteMany). They were deleted afterwards and never committed.
+
+== default npm test (file parallelism ON), PROBE files only
+start b (migrate+cleanup)
+start c (migrate+cleanup)
+start a (migrate+cleanup)
+end b
+end c
+end a
+== npm run test:integration (serial)
+ ✓ src/zz-probe-a.integration.test.ts (1 test) 408ms
+ ✓ src/zz-probe-b.integration.test.ts (1 test) 409ms
+ ✓ src/zz-probe-c.integration.test.ts (1 test) 409ms
+ Test Files  3 passed (3)
+      Tests  3 passed (3)
+exit=0
+start a (migrate+cleanup)
+end a
+start b (migrate+cleanup)
+end b
+start c (migrate+cleanup)
+end c
+3 real-database tests passed, none skipped.
+check-report exit=0
+files in report: zz-probe-a.integration.test.ts, zz-probe-b.integration.test.ts, zz-probe-c.integration.test.ts
+== test:integration with no *.integration.test.ts files (today's tree)
+include: src/**/*.test.{ts,tsx}
+exclude:  e2e/**, node_modules/**
+
+JSON report written to ~/buddyup-ci-final/test-results/vitest-integration.json
+exit=1

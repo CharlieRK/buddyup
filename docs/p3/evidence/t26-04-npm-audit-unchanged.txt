@@ -1,0 +1,12 @@
+# npm audit --audit-level=high on chore/2-ci-final-gates (lockfile = T20 6251df9 = #40 lockfile), 2026-12-02T07:20:10Z
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+12 vulnerabilities (8 moderate, 3 high, 1 critical)
+exit=1
+
+# Haoran's #35 branch (origin/chore/19-deps-and-agents-followups @ 93c2021) is NOT in this branch's history:
+not an ancestor -> section 4 findings stay open

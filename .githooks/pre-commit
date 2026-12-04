@@ -1,0 +1,187 @@
+#!/bin/sh
+# BuddyUp pre-commit secret scan (#19). See docs/security.md section 1.5.
+#
+# Scans only what is staged for this commit (the index, not the working tree) with Gitleaks and the
+# repository's .gitleaks.toml, the same config the CI `gitleaks` job uses. The commit is rejected
+# when Gitleaks finds a secret, fails, is missing, or is not Gitleaks 8.x. Finding values are
+# redacted. The hook only reads: it never stages, stashes or rewrites files.
+#
+# Enable once per clone:  git config core.hooksPath .githooks   (details in docs/security.md)
+# Optional: GITLEAKS_BIN=/path/to/gitleaks if the binary is not on PATH.
+#
+# POSIX sh so it also runs under Git for Windows' bundled shell.
+set -u
+
+# Exit code Gitleaks uses for "leaks found". It must differ from 1, which Gitleaks also uses for
+# fatal errors (bad config, crashes), so a failure is never mistaken for a scan result.
+LEAKS_EXIT=99
+TESTED_VERSION="8.30.1"
+
+say() { printf 'pre-commit: %s\n' "$*" >&2; }
+
+install_help() {
+  cat >&2 <<'HELP'
+pre-commit: Install Gitleaks 8.x (BuddyUp CI pins 8.30.1), then commit again:
+  macOS:    brew install gitleaks
+  Linux:    from https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1 download
+            gitleaks_8.30.1_linux_<arch>.tar.gz and gitleaks_8.30.1_checksums.txt, run
+            sha256sum --check --ignore-missing gitleaks_8.30.1_checksums.txt, then extract
+  Windows:  same release page, gitleaks_8.30.1_windows_<arch>.zip; compare
+            (Get-FileHash <zip>).Hash with checksums.txt, then extract gitleaks.exe
+Put it on PATH, or point GITLEAKS_BIN at the binary. The commit stays blocked until it runs.
+HELP
+}
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  say "commit blocked: could not find the repository root."
+  exit 1
+}
+cd "$repo_root" || {
+  say "commit blocked: could not enter the repository root."
+  exit 1
+}
+
+if [ ! -f .gitleaks.toml ]; then
+  say "commit blocked: .gitleaks.toml is missing from the repository root; the scan cannot run."
+  exit 1
+fi
+
+if [ -n "${GITLEAKS_BIN:-}" ]; then
+  scanner=$GITLEAKS_BIN
+else
+  scanner=$(command -v gitleaks 2>/dev/null || true)
+fi
+# Never run a `gitleaks` from the repository being committed: a relative path, or a PATH entry
+# that is ".", empty or relative (hooks run in the repository root, and some shells turn such
+# entries into absolute paths under it), would let a file from a pulled branch act as the scanner.
+case "$scanner" in
+  '' | /* | [A-Za-z]:[\\/]*) ;;
+  *)
+    say "commit blocked: the Gitleaks path '$scanner' is relative; use an absolute path or fix PATH."
+    exit 1
+    ;;
+esac
+physical_root=$(pwd -P)
+# Git for Windows: compare C:\x and C:/x alike.
+scanner_slashed=$(printf '%s' "$scanner" | tr '\134' '/')
+case "$scanner_slashed" in
+  "$repo_root"/* | "$physical_root"/*)
+    say "commit blocked: refusing to run a Gitleaks binary from inside this repository ($scanner)."
+    say "Install it outside the repository (or remove '.' / empty entries from PATH)."
+    exit 1
+    ;;
+esac
+if [ -z "$scanner" ] || [ ! -f "$scanner" ] || [ ! -x "$scanner" ]; then
+  if [ -n "${GITLEAKS_BIN:-}" ]; then
+    say "commit blocked: Gitleaks was not found at GITLEAKS_BIN (not an executable file)."
+  else
+    say "commit blocked: Gitleaks was not found on PATH, so staged changes cannot be scanned."
+  fi
+  install_help
+  exit 1
+fi
+
+# Gitleaks 8.19+ has `gitleaks git --pre-commit --staged`; 9.x may change flags, so refuse it.
+version=$("$scanner" version 2>/dev/null | tr -d '\r' | head -n 1)
+version=${version#v}
+case "$version" in
+  8.[0-9]*.[0-9]*) minor=${version#8.}; minor=${minor%%.*} ;;
+  *) minor="" ;;
+esac
+case "$minor" in
+  '' | *[!0-9]*) supported=no ;;
+  *) if [ "$minor" -ge 19 ]; then supported=yes; else supported=no; fi ;;
+esac
+if [ "$supported" != yes ]; then
+  say "commit blocked: unsupported Gitleaks version '${version:-unknown}' (need 8.19 or later 8.x)."
+  install_help
+  exit 1
+fi
+if [ "$version" != "$TESTED_VERSION" ]; then
+  say "note: Gitleaks $version; CI and this hook's tests use $TESTED_VERSION."
+fi
+
+# Gitleaks reads `git diff` output, and the developer's git config can change that output so that
+# Gitleaks parses nothing and reports no leaks (verified with 8.30.1: color.ui=always, a textconv
+# driver). Force neutral settings for every git process the scan starts. GIT_CONFIG_COUNT entries
+# beat all config files (git 2.31+) and are appended after any the caller already set.
+config_index=${GIT_CONFIG_COUNT:-0}
+case "$config_index" in '' | *[!0-9]*) config_index=0 ;; esac
+force_git_config() {
+  eval "GIT_CONFIG_KEY_$config_index=\$1"
+  eval "GIT_CONFIG_VALUE_$config_index=\$2"
+  export "GIT_CONFIG_KEY_$config_index" "GIT_CONFIG_VALUE_$config_index"
+  config_index=$((config_index + 1))
+}
+force_git_config color.ui never
+force_git_config color.diff never
+force_git_config diff.noprefix false
+force_git_config diff.mnemonicPrefix false
+force_git_config diff.relative false
+force_git_config diff.srcPrefix a/
+force_git_config diff.dstPrefix b/
+force_git_config core.quotePath true
+# A global attributes file could mark text files `-diff`/`binary`, which hides them from the diff.
+force_git_config core.attributesFile /dev/null
+# Gitleaks does not pass --no-textconv: replace every configured textconv driver with `cat`, and
+# undo every diff driver that declares files binary.
+driver_keys=$(git config --name-only --get-regexp '^diff\..*\.(textconv|binary)$' 2>/dev/null || true)
+while IFS= read -r driver_key; do
+  case "$driver_key" in
+    *.textconv) force_git_config "$driver_key" cat ;;
+    *.binary) force_git_config "$driver_key" false ;;
+  esac
+done <<DRIVER_KEYS
+$driver_keys
+DRIVER_KEYS
+GIT_CONFIG_COUNT=$config_index
+export GIT_CONFIG_COUNT
+if [ "$(git config --get color.diff)" != never ]; then
+  say "commit blocked: this git does not support GIT_CONFIG_COUNT (needs git 2.31 or later)."
+  exit 1
+fi
+# The scan must use .gitleaks.toml (passed with --config), never a config from the environment.
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+
+# Gitleaks 8.30.1 reports "no leaks found" when its own `git diff` fails, so check first that git
+# can produce the staged diff. --quiet exits 0 (no changes) or 1 (changes); anything else is an error.
+git diff --cached --no-ext-diff --quiet
+diff_status=$?
+if [ "$diff_status" -gt 1 ]; then
+  say "commit blocked: git could not read the staged changes (exit $diff_status); nothing was scanned."
+  exit 1
+fi
+
+# Staged files git still treats as binary (real binaries, or a tracked/.git/info attributes rule)
+# are not scanned. Say so instead of staying silent.
+tab=$(printf '\t')
+binary_files=$(git diff --cached --no-ext-diff --numstat | sed -n "s/^-$tab-$tab//p")
+if [ -n "$binary_files" ]; then
+  say "note: staged files treated as binary are not scanned for secrets:"
+  printf '%s\n' "$binary_files" | sed 's/^/pre-commit:   /' >&2
+fi
+
+"$scanner" git --pre-commit --staged \
+  --config "$repo_root/.gitleaks.toml" \
+  --redact --verbose --no-banner --no-color --log-level warn \
+  --exit-code "$LEAKS_EXIT" \
+  "$repo_root"
+scan_status=$?
+
+case "$scan_status" in
+  0)
+    say "Gitleaks $version: no secrets found in staged changes."
+    exit 0
+    ;;
+  "$LEAKS_EXIT")
+    say "commit blocked: Gitleaks found a possible secret in the staged changes (value redacted above)."
+    say "Remove it from the file, re-stage (git add), and commit again. If it was ever a real"
+    say "credential, rotate it as well. Do not bypass this check with --no-verify."
+    exit 1
+    ;;
+  *)
+    say "commit blocked: Gitleaks failed (exit $scan_status); staged changes were NOT scanned."
+    say "Fix the error above (often .gitleaks.toml or the Gitleaks install) and commit again."
+    exit 1
+    ;;
+esac
