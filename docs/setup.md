@@ -117,17 +117,35 @@ npm run test:e2e     # desktop and mobile web (Pixel 7 viewport)
 To try **mobile web** on a real phone: run `npm run dev -- -H 0.0.0.0`, then open
 `http://<your computer's LAN IP>:3000` on a phone on the same Wi-Fi.
 
-## 5. Mobile app (stretch goal; after the Expo scaffold issue lands)
+## 5. Mobile app (stretch goal, #30)
+
+The Expo app lives in `mobile/` with its own `package.json`, pinned to Expo SDK 58 (React Native
+0.88, Expo Router). It talks only to the `/api/v1` API, never to the database. Install it
+separately from the web app:
 
 ```bash
 cd mobile
-npm install
+npm ci
+cp .env.example .env    # set EXPO_PUBLIC_API_URL
 npx expo start
 ```
 
-Scan the QR code with Expo Go. Campus Wi-Fi often blocks phone-to-laptop connections; if the app
-can't connect, use `npx expo start --tunnel`. Point the app at your local API with
-`EXPO_PUBLIC_API_URL` in `mobile/.env` (use your LAN IP, not `localhost`, on a real phone).
+- **Run on a phone:** install **Expo Go** on iOS or Android and scan the QR code that
+  `npx expo start` prints.
+- **Campus Wi-Fi:** it often blocks phone-to-laptop connections. If the app can't connect, run
+  `npx expo start --tunnel` instead.
+- **API URL:** set `EXPO_PUBLIC_API_URL` in `mobile/.env` to your computer's LAN IP (for example
+  `http://192.168.1.10:3000`), not `localhost`, or to the Vercel URL. Expo builds `EXPO_PUBLIC_*`
+  values into the app, so never put a secret there.
+
+Checks (CI runs the same commands in `.github/workflows/mobile.yml` when `mobile/` changes):
+
+```bash
+cd mobile
+npm run lint && npm run typecheck && npm test
+```
+
+How the app will reuse the web app's Zod schemas: `docs/decisions/mobile-shared-validation.md`.
 
 ## 6. Claude Code
 
