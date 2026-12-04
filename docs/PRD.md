@@ -7,7 +7,7 @@
 | **Project** | CS6983 AI Coding — Project 3 (team project; first planned during HW3) |
 | **Author** | Haoran Lyu |
 | **Status** | Draft v1 — 2026-10-28 |
-| **Timeline** | Setup: Nov 18 – 20 · Sprint 1: Nov 21 – 28 · Sprint 2: Nov 29 – Dec 4 · Polish: Dec 5 – 7 · Due Dec 8, 2026 (see `docs/p3/proposal.md`) |
+| **Timeline** | Setup: Nov 18 – 20 · Sprint 1: Nov 21 – 28 · Sprint 2: Nov 29 – Dec 9 · Stretch: Dec 10 – 13 · Polish: Dec 14 – 15 · Submit Dec 15 (due Dec 16, 2026) (see `docs/p3/proposal.md`) |
 | **Platform** | PC web + mobile web (one responsive Next.js app). Stretch: an Expo (React Native) mobile app for the core participant flow |
 
 ---
@@ -254,7 +254,7 @@ Because all business logic sits behind the versioned REST API, the stretch-goal 
 
 | Item | Notes |
 |---|---|
-| Mobile app vs. Dec 8 deadline | The Expo app is a stretch goal, started only after the web MVP works, and covers only the core participant flow |
+| Mobile app vs. Dec 16 deadline | The Expo app is a stretch goal, started only after the web MVP works (stretch window Dec 10 – 13), and covers only the core participant flow |
 | Real-time on Vercel | Serverless functions can't hold WebSockets; use a managed service (decide in Sprint 1) |
 | Email verification | v1 restricts the email domain only; sending verification emails is a stretch goal |
 | Seed data for demo | Need a seed script with realistic users and activities |
