@@ -60,6 +60,25 @@ After pulling new migrations, apply them to your dev database:
 npm run db:migrate
 ```
 
+Fill it with demo data (#20). Set `SEED_PASSWORD` in `.env` first (at least 8 characters). The seed
+creates an admin with a shared password, so it only runs against a local server, a database whose
+name has dev, preview, local or test as a word (e.g. `buddyup_dev`), or the database you name
+explicitly. A local server always counts as safe, so an SSH tunnel that forwards a remote database
+to `localhost` is allowed too: don't seed through one. A Neon branch is
+called `neondb` by default, so for your dev branch set `SEED_DATABASE` to its direct host and
+database name, e.g. `ep-xxxx.us-east-2.aws.neon.tech/neondb` (no `-pooler`; it still matches a
+pooled `DATABASE_URL`). Only use it for the `dev` branch: never `production`, and not the shared
+`preview` branch either, because every PR preview would then have an admin with the team password.
+Then:
+
+```bash
+npm run db:seed
+```
+
+The demo accounts are listed in `README.md` ("Demo data"). The seed is safe to run again, and it is
+how you reset the demo accounts after an E2E run. For the database E2E scenarios, set
+`E2E_DATABASE=1` and `E2E_PASSWORD` (the same value as the seed password).
+
 To change the schema, edit `prisma/schema.prisma` and run
 `npm run db:migrate -- --name <what-changed>`. Never edit a migration that is already on `main`.
 
