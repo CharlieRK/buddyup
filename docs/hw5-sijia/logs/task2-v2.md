@@ -510,7 +510,7 @@ All 4 findings and both facts I checked were correct, and every finding came wit
 ## Limitations still visible in the v2 run
 
 1. **The stacked-PR and conflict checks were never really tested.** The repo had no open PR when I ran the skill
-   (all 26 PRs were merged), and both PRs I reviewed had been rebased onto `main` before merging. The skill only
+   (all 25 PRs were merged), and both PRs I reviewed had been rebased onto `main` before merging. The skill only
    sees the current `baseRefName`, so the history ("was stacked on #45") shows up only because the PR body says so.
    Testing the `mergeable`/`CONFLICTING` and parent-PR paths would need an open PR.
 2. **The severity call is still a judgment.** The table says "P0 without E2E → Blocking". The run rated "E2E always
