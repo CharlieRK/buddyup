@@ -28,10 +28,25 @@ test.describe("route protection (US-02 AC4)", () => {
     }
   });
 
-  test("returns 401 from a protected API route when not signed in", async ({ request }) => {
-    // Placeholder target: replace with a real protected endpoint once one exists (T6, #10).
-    test.skip(true, "No protected API route exists yet.");
-    const response = await request.get("/api/v1/requests");
+  test("returns 401 from protected API routes when not signed in", async ({ request }) => {
+    // Needs no database: with no session cookie, requireUser() answers before any lookup.
+    const join = await request.post("/api/v1/activities/some-activity/requests", { data: {} });
+    expect(join.status()).toBe(401);
+    expect((await join.json()).error.code).toBe("UNAUTHENTICATED");
+
+    const withdraw = await request.patch("/api/v1/requests/some-request", {
+      data: { status: "WITHDRAWN" },
+    });
+    expect(withdraw.status()).toBe(401);
+    expect((await withdraw.json()).error.code).toBe("UNAUTHENTICATED");
+  });
+
+  test("checks authentication before reading the request body", async ({ request }) => {
+    // A signed-out caller with a malformed body gets 401, not 400: auth comes first.
+    const response = await request.post("/api/v1/activities/some-activity/requests", {
+      headers: { "content-type": "application/json" },
+      data: "{not json",
+    });
     expect(response.status()).toBe(401);
   });
 });
