@@ -115,22 +115,14 @@ export type JoinRequestTx = {
   getActivityForJoin(activityId: string): Promise<ActivityForJoin | null>;
   findRequest(activityId: string, userId: string): Promise<JoinRequestRecord | null>;
   findRequestWithActivity(requestId: string): Promise<JoinRequestWithActivity | null>;
-  createRequest(data: {
-    activityId: string;
-    userId: string;
-    message: string | null;
-  }): Promise<JoinRequestRecord>;
+  createRequest(data: { activityId: string; userId: string; message: string | null }): Promise<JoinRequestRecord>;
   // Number of this user's PENDING requests. Read inside the same Serializable transaction as the
   // insert or reopen that it guards.
   countPendingRequests(userId: string): Promise<number>;
   // Only a WITHDRAWN row is reopened ; null if nothing was updated.
   reopenWithdrawnRequest(requestId: string, message: string | null): Promise<JoinRequestRecord | null>;
   // UPDATE ... WHERE id = requestId AND status = from; null if nothing was updated.
-  transitionRequest(
-    requestId: string,
-    from: RequestStatus,
-    to: RequestStatus,
-  ): Promise<JoinRequestRecord | null>;
+  transitionRequest(requestId: string, from: RequestStatus, to: RequestStatus): Promise<JoinRequestRecord | null>;
   // UPDATE activity SET status = 'FULL' WHERE id = ? AND status = 'OPEN'; false if no row matched
   // (cancelled, completed or already full). Approval calls it inside the approving transaction and
   // throws when it returns false, so a half-finished approval is rolled back, never committed.

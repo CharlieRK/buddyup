@@ -46,11 +46,7 @@ export type AdminTx = {
   findActivity(id: string): Promise<ModerationActivity | null>;
   cancelActivity(id: string): Promise<boolean>;
   findUser(id: string): Promise<ModerationUser | null>;
-  setUserStatus(
-    id: string,
-    from: "ACTIVE" | "SUSPENDED",
-    to: "ACTIVE" | "SUSPENDED",
-  ): Promise<boolean>;
+  setUserStatus(id: string, from: "ACTIVE" | "SUSPENDED", to: "ACTIVE" | "SUSPENDED"): Promise<boolean>;
 };
 
 export type AdminStore = {
