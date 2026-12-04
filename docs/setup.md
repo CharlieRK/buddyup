@@ -111,8 +111,16 @@ the app still starts and builds, but the first database call fails with a clear 
 ```bash
 npm run dev          # http://localhost:3000
 npm test && npx tsc --noEmit && npm run lint
+npm run typecheck    # what CI runs: next typegen + prisma generate + tsc --noEmit
+npm run test:coverage # same tests with the 70% line threshold CI enforces
 npm run test:e2e     # desktop and mobile web (Pixel 7 viewport)
 ```
+
+**Real-database tests** (`*.integration.test.ts`, after #36) migrate and wipe the database they get.
+Run them only with `npm run test:integration`, which runs one file at a time, and only with
+`TEST_DATABASE_URL` pointing at a throwaway local database whose name contains `test`, never at Neon `dev`
+or production. With `TEST_DATABASE_URL` set, plain `npm test` would run those files in parallel against one
+database. CI does this in the `test` job with its own `postgres:17` service (`docs/security.md` §5).
 
 To try **mobile web** on a real phone: run `npm run dev -- -H 0.0.0.0`, then open
 `http://<your computer's LAN IP>:3000` on a phone on the same Wi-Fi.
