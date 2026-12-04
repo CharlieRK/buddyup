@@ -1,4 +1,6 @@
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { isPrismaCode, TRANSACTION_LIMITS } from "@/lib/db-errors";
 export type ActivityStatus = "OPEN" | "FULL" | "CANCELLED" | "COMPLETED";
 export type RequestStatus = "PENDING" | "APPROVED" | "DECLINED" | "WITHDRAWN";
 
@@ -144,131 +146,141 @@ export type JoinRequestStore = {
   listForUser(userId: string): Promise<MyActivityItem[]>;
 };
 
-// TODO(#1): bind this to the real database once `src/lib/db.ts` exists (Haoran, issue #1).
-// Until then this FAILS CLOSED: no fake store and no in-memory requests exist, so the routes
-// answer with a generic 500 and My activities shows its error state.
-//
-// Replace the body of getJoinRequestStore() with (needs `export const db` = PrismaClient in
-// lib/db.ts; the binding lives in this file because only it knows these types):
-//
-//   import { db } from "@/lib/db";
-//   import type { Prisma } from "@/generated/prisma/client";
-//
-//   const approvedCount = {
-//     _count: { select: { joinRequests: { where: { status: "APPROVED" as const } } } },
-//   };
-//
-//   function isRecordNotFound(error: unknown): boolean {
-//     return typeof error === "object" && error !== null && "code" in error && error.code === "P2025";
-//   }
-//
-//   function makeTx(client: Prisma.TransactionClient): JoinRequestTx {
-//     return {
-//       getActivityForJoin: async (activityId) => {
-//         const a = await client.activity.findUnique({
-//           where: { id: activityId },
-//           select: {
-//             id: true, hostId: true, title: true, capacity: true, status: true,
-//             host: { select: { name: true } }, ...approvedCount,
-//           },
-//         });
-//         return a && {
-//           id: a.id, hostId: a.hostId, hostName: a.host.name, title: a.title,
-//           capacity: a.capacity, status: a.status, approvedCount: a._count.joinRequests,
-//         };
-//       },
-//       findRequest: (activityId, userId) =>
-//         client.joinRequest.findUnique({ where: { activityId_userId: { activityId, userId } } }),
-//       findRequestWithActivity: (requestId) =>
-//         client.joinRequest.findUnique({
-//           where: { id: requestId },
-//           include: { activity: { select: { id: true, hostId: true, status: true } } },
-//         }),
-//       countPendingRequests: (userId) =>
-//         client.joinRequest.count({ where: { userId, status: "PENDING" } }),
-//       createRequest: (data) => client.joinRequest.create({ data }), // P2002 propagates
-//       // update() with a non-unique filter is a single atomic UPDATE ... WHERE id AND status;
-//       // when no row matches Prisma throws P2025, which means "someone else changed it first".
-//       reopenWithdrawnRequest: async (requestId, message) => {
-//         try {
-//           return await client.joinRequest.update({
-//             where: { id: requestId, status: "WITHDRAWN" },
-//             data: { status: "PENDING", message, createdAt: new Date() },
-//           });
-//         } catch (error) {
-//           if (isRecordNotFound(error)) return null;
-//           throw error;
-//         }
-//       },
-//       // Host decisions (#11). updateMany is one UPDATE ... WHERE id AND status = 'OPEN'.
-//       markActivityFull: async (activityId) =>
-//         (await client.activity.updateMany({
-//           where: { id: activityId, status: "OPEN" },
-//           data: { status: "FULL" },
-//         })).count === 1,
-//       // Explicit select: never email or passwordHash.
-//       listPendingForActivity: async (activityId) =>
-//         client.joinRequest.findMany({
-//           where: { activityId, status: "PENDING" },
-//           orderBy: { createdAt: "asc" },
-//           select: {
-//             id: true, message: true, createdAt: true,
-//             user: { select: { id: true, name: true, major: true, gradYear: true, interests: true } },
-//           },
-//         }).then((rows) => rows.map(({ user, ...row }) => ({ ...row, requester: user }))),
-//       transitionRequest: async (requestId, from, to) => {
-//         try {
-//           return await client.joinRequest.update({
-//             where: { id: requestId, status: from },
-//             data: { status: to },
-//           });
-//         } catch (error) {
-//           if (isRecordNotFound(error)) return null;
-//           throw error;
-//         }
-//       },
-//     };
-//   }
-//
-//   const store: JoinRequestStore = {
-//     transaction: (fn, options) =>
-//       db.$transaction((client) => fn(makeTx(client)), { isolationLevel: options.isolation }),
-//       // isolationLevel values are "ReadCommitted" | "RepeatableRead" | "Serializable" (Prisma enum
-//       // Prisma.TransactionIsolationLevel); a serialization failure surfaces as error code P2034.
-//     listForUser: async (userId) => {
-//       const rows = await db.joinRequest.findMany({
-//         where: { userId, status: { in: ["PENDING", "APPROVED"] } },
-//         orderBy: { activity: { startTime: "asc" } },
-//         select: {
-//           id: true, userId: true, status: true,
-//           activity: {
-//             select: {
-//               id: true, title: true, category: true, startTime: true, location: true,
-//               status: true, capacity: true, host: { select: { name: true } }, ...approvedCount,
-//             },
-//           },
-//         },
-//       });
-//       return rows.map((row) => ({
-//         request: { id: row.id, userId: row.userId, status: row.status as "PENDING" | "APPROVED" },
-//         activity: {
-//           id: row.activity.id, title: row.activity.title, category: row.activity.category,
-//           startTime: row.activity.startTime, location: row.activity.location,
-//           status: row.activity.status, capacity: row.activity.capacity,
-//           approvedCount: row.activity._count.joinRequests, hostName: row.activity.host.name,
-//         },
-//       }));
-//     },
-//   };
-//   export function getJoinRequestStore(): JoinRequestStore {
-//     return store;
-//   }
-export function getJoinRequestStore(): JoinRequestStore {
-  throw new Error("Join request store is not configured: the database is not wired up yet (TODO #1).");
+const APPROVED_COUNT = {
+  _count: { select: { joinRequests: { where: { status: "APPROVED" as const } } } },
+};
+
+// update() with a status filter is one atomic UPDATE ... WHERE id AND status; when no row matches,
+// Prisma throws P2025, which means someone else changed the row first.
+async function compareAndSet<T>(update: () => Promise<T>): Promise<T | null> {
+  try {
+    return await update();
+  } catch (error) {
+    if (isPrismaCode(error, "P2025")) return null;
+    throw error;
+  }
 }
 
-// TODO(#1): stub for the red tests; the binding replaces it.
+function makeTx(c: Prisma.TransactionClient): JoinRequestTx {
+  return {
+    getActivityForJoin: async (activityId) => {
+      const a = await c.activity.findUnique({
+        where: { id: activityId },
+        select: {
+          id: true,
+          hostId: true,
+          title: true,
+          capacity: true,
+          status: true,
+          host: { select: { name: true } },
+          ...APPROVED_COUNT,
+        },
+      });
+      return (
+        a && {
+          id: a.id,
+          hostId: a.hostId,
+          hostName: a.host.name,
+          title: a.title,
+          capacity: a.capacity,
+          status: a.status,
+          approvedCount: a._count.joinRequests,
+        }
+      );
+    },
+    findRequest: (activityId, userId) =>
+      c.joinRequest.findUnique({ where: { activityId_userId: { activityId, userId } } }),
+    findRequestWithActivity: (requestId) =>
+      c.joinRequest.findUnique({
+        where: { id: requestId },
+        include: { activity: { select: { id: true, hostId: true, status: true } } },
+      }),
+    countPendingRequests: (userId) => c.joinRequest.count({ where: { userId, status: "PENDING" } }),
+    // A unique violation propagates as P2002; the service answers 409 DUPLICATE_REQUEST.
+    createRequest: (data) => c.joinRequest.create({ data }),
+    // Contract 5: createdAt is not touched, so a reopened request keeps its place in line.
+    reopenWithdrawnRequest: (requestId, message) =>
+      compareAndSet(() =>
+        c.joinRequest.update({ where: { id: requestId, status: "WITHDRAWN" }, data: { status: "PENDING", message } }),
+      ),
+    transitionRequest: (requestId, from, to) =>
+      compareAndSet(() => c.joinRequest.update({ where: { id: requestId, status: from }, data: { status: to } })),
+    markActivityFull: async (activityId) =>
+      (await c.activity.updateMany({ where: { id: activityId, status: "OPEN" }, data: { status: "FULL" } })).count === 1,
+    // Explicit select: never email or passwordHash.
+    listPendingForActivity: async (activityId) => {
+      const rows = await c.joinRequest.findMany({
+        where: { activityId, status: "PENDING" },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          message: true,
+          createdAt: true,
+          user: { select: { id: true, name: true, major: true, gradYear: true, interests: true } },
+        },
+      });
+      return rows.map(({ user, ...row }) => ({ ...row, requester: user }));
+    },
+  };
+}
+
 export function createJoinRequestStore(client: PrismaClient): JoinRequestStore {
-  void client;
-  throw new Error("not implemented");
+  return {
+    // A serialization failure surfaces as P2034 or the adapter's TransactionWriteConflict;
+    // runSerializable (join-requests.ts) retries both (see serializable.ts).
+    transaction: async (fn, { isolation }) =>
+      client.$transaction((c) => fn(makeTx(c)), { isolationLevel: isolation, ...TRANSACTION_LIMITS }),
+    listForUser: async (userId) => {
+      const rows = await client.joinRequest.findMany({
+        where: { userId, status: { in: ["PENDING", "APPROVED"] } },
+        orderBy: { activity: { startTime: "asc" } },
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+          activity: {
+            select: {
+              id: true,
+              title: true,
+              category: true,
+              startTime: true,
+              location: true,
+              status: true,
+              capacity: true,
+              host: { select: { name: true } },
+              ...APPROVED_COUNT,
+            },
+          },
+        },
+      });
+      return rows.flatMap((row) =>
+        row.status === "PENDING" || row.status === "APPROVED"
+          ? [
+              {
+                request: { id: row.id, userId: row.userId, status: row.status },
+                activity: {
+                  id: row.activity.id,
+                  title: row.activity.title,
+                  category: row.activity.category,
+                  startTime: row.activity.startTime,
+                  location: row.activity.location,
+                  status: row.activity.status,
+                  capacity: row.activity.capacity,
+                  approvedCount: row.activity._count.joinRequests,
+                  hostName: row.activity.host.name,
+                },
+              },
+            ]
+          : [],
+      );
+    },
+  };
+}
+
+let store: JoinRequestStore | undefined;
+
+// Bound to lib/db (#1). Without DATABASE_URL the first query rejects, so the routes still fail closed.
+export function getJoinRequestStore(): JoinRequestStore {
+  store ??= createJoinRequestStore(db);
+  return store;
 }
