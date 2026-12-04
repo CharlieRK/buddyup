@@ -14,7 +14,8 @@ function errorBody(code: string, message: string, fields?: Record<string, string
 }
 
 export function errorResponse(error: unknown): Response {
-  if (error instanceof HttpError) {
+  // A 5xx HttpError falls through to the generic response below: its message is internal text.
+  if (error instanceof HttpError && error.status < 500) {
     return Response.json(errorBody(error.code, error.message, error.fields), {
       status: error.status,
     });

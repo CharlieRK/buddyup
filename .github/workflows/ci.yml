@@ -9,13 +9,14 @@
 #                Runs only when prisma/migrations and e2e/*.spec.ts both exist; otherwise the job
 #                is green but reports PENDING / OUTSTANDING in its summary. A pending e2e is not
 #                a passed e2e: don't make it a required check until it really runs.
-#   7 security   added in #19 (Gitleaks, npm audit, CodeQL). Intentionally not implemented here.
+#   7 security   gitleaks + npm-audit jobs below, CodeQL in codeql.yml (#19, docs/security.md).
 #   8 preview    Vercel's GitHub integration posts this as a status check (issue #3, Haoran).
 #                No Vercel tokens live in this repository.
 #
 # Jobs do not share a filesystem, so every job checks out the code, installs Node and runs
 # `npm ci` itself. Generated types (Next route types, Prisma client) are rebuilt in each job that
-# needs them. Third-party actions are pinned to a major version tag.
+# needs them. Stages 1-6 pin actions to a major version tag; the stage 7 security jobs pin full
+# commit SHAs (moving stages 1-6 to SHAs is a suggested follow-up).
 name: CI
 
 on:
@@ -183,4 +184,43 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Stage 7 (security) is added in issue #19 (T11). Stage 8 (preview deploy) is Vercel's check.
+  # Stage 7 (security, #19). CodeQL lives in codeql.yml. Gates and repository rules: docs/security.md.
+  # Security actions are pinned to full commit SHAs (verified against the official repositories,
+  # see docs/p3/notes-t11.md); the trailing comment names the release tag.
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so the scan covers every commit in the PR or push range.
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # User-owned repository: no GITLEAKS_LICENSE needed (required for organizations only).
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_CONFIG: .gitleaks.toml
+          # PR comments would need pull-requests: write; findings stay in the log, summary and SARIF.
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  npm-audit:
+    name: npm-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Reads package-lock.json; no install needed. Fails (exit 1) on any high or critical
+      # advisory, including dev and transitive dependencies. No suppressions: fix the dependency.
+      - run: npm audit --audit-level=high
+
+  # Stage 8 (preview deploy) is Vercel's check.

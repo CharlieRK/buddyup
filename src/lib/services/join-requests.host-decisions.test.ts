@@ -81,7 +81,10 @@ function createFake(
   };
   const transactionOptions: TransactionOptions[] = [];
   const approvedCount = () => [...rows.values()].filter((r) => r.status === "APPROVED").length;
-  const toRecord = ({ requester: _requester, ...record }: Row): JoinRequestRecord => record;
+  const toRecord = ({ requester, ...record }: Row): JoinRequestRecord => {
+    void requester; // the test row carries the requester for assertions; the record type does not
+    return record;
+  };
 
   const tx: JoinRequestTx = {
     async getActivityForJoin(activityId) {
