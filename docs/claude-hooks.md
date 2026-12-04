@@ -59,6 +59,10 @@ anything, contact the database, or deploy.
 - The "tracked by git" check is skipped if `git` is missing or fails; the on-disk checks still
   apply. If `npm test` outlives the 300s hook timeout, Claude Code ends the hook and the stop
   goes through.
+- **A second stop after a failure goes through without re-running the tests.** A failed run
+  clears the edit list (`roots: []`) so the gate can't loop. If Claude then stops again without
+  editing code, the hook allows it and does not run `npm test`. That stop does **not** mean the
+  tests pass: the last result Claude saw was the failure. Run `npm test` yourself (or rely on CI).
 - Edits in a worktree Claude creates *inside* a session are outside `$CLAUDE_PROJECT_DIR`, so
   lint and the test gate skip them. Start `claude` in the worktree folder instead.
 - **"Applied" is a local guess.** An untracked migration that you already applied with
@@ -67,12 +71,19 @@ anything, contact the database, or deploy.
 - `MultiEdit` is not documented in the hooks reference; it is in the matchers in case the tool
   exists in your version and uses `file_path`.
 - Hooks run with your user permissions. Review `.claude/` changes in PRs like any other code.
+- **`.claude/settings.json` holds both `permissions` (the deny rules, #44 chain) and `hooks`
+  (this file).** When the two branches meet, keep both top-level keys in one file; resolving the
+  conflict with "ours" or "theirs" silently drops the deny rules or the hooks.
 
 ## Running the tests
 
 ```bash
 npm run test:hooks        # node --test, 62 tests, temp folders and fake ESLint/Prettier binaries
 ```
+
+62 tests on macOS (62 pass). On Linux the run shows 61 pass, 1 skipped: "matches migration paths
+case-insensitively" only runs on a case-insensitive file system, so it is skipped on
+`process.platform === "linux"`.
 
 ## Trying the hooks in a real session
 
