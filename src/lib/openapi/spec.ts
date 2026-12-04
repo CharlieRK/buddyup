@@ -298,7 +298,7 @@ export const openApiSpec: OpenApiDocument = {
       "REST API behind the BuddyUp web app, also used by the mobile app.",
       "",
       "- JSON only. Dates are ISO 8601 strings in UTC.",
-      "- Success: `{ \"data\": ... }`. Errors: `{ \"error\": { \"code\", \"message\", \"fields\"? } }`.",
+      '- Success: `{ "data": ... }`. Errors: `{ "error": { "code", "message", "fields"? } }`.',
       "- Sign in through Auth.js (the web app's log in page); the session cookie then authenticates these calls.",
     ].join("\n"),
   },

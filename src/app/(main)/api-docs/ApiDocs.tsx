@@ -7,7 +7,11 @@ import "swagger-ui-react/swagger-ui.css";
 // pays for its size.
 const SwaggerUI = dynamic(() => import("swagger-ui-react"), {
   ssr: false,
-  loading: () => <p role="status" className="p-4 text-muted">Loading the API reference…</p>,
+  loading: () => (
+    <p role="status" className="p-4 text-muted">
+      Loading the API reference…
+    </p>
+  ),
 });
 
 // Swagger UI renders the spec's title as its own h1 (a page has one) and repeats the intro the

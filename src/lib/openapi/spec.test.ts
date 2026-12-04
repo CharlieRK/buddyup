@@ -131,8 +131,7 @@ function findOpenApi31Keywords(node: unknown, at = "#"): string[] {
   return Object.entries(node).flatMap(([key, value]) => {
     const here = `${at}/${key}`;
     const own =
-      (key === "type" && Array.isArray(value)) ||
-      ["$schema", "const", "examples", "prefixItems", "$defs"].includes(key)
+      (key === "type" && Array.isArray(value)) || ["$schema", "const", "examples", "prefixItems", "$defs"].includes(key)
         ? [here]
         : [];
     return [...own, ...findOpenApi31Keywords(value, here)];
