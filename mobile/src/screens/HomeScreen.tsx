@@ -1,5 +1,5 @@
 import { StyleSheet, Text, useColorScheme, View } from "react-native";
-import { getTheme } from "@/theme";
+import { getTheme } from "~/theme";
 
 // Placeholder home screen for the scaffold (#30). The participant flow (#32–#34) replaces it.
 export function HomeScreen() {

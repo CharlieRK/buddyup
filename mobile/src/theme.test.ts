@@ -1,4 +1,4 @@
-import { colors, getTheme } from "@/theme";
+import { colors, getTheme } from "~/theme";
 
 // Values from AGENTS.md §5.2, so the app and the web share one palette.
 describe("theme tokens (#30)", () => {
