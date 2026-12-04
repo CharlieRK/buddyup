@@ -21,15 +21,37 @@ though, one session worked on one worktree at a time:
 - The store bindings (Dec 4 02:00–02:08) were finished before the landing page started
   (02:23–02:40).
 
-So the history proves the worktree setup, not two features being built **simultaneously**.
+So until Dec 4 the history proved the worktree setup, not two features being built **simultaneously**.
 
 **Parallel work across the team.** Sijia built the admin dashboard (#17, `feature/16-reports-and-admin`,
 Dec 1 23:21 – Dec 2 07:03 UTC) on her machine while Haoran worked on create activity (#7, Dec 2
 01:56–03:17 UTC). That is parallel, but on two machines, not two worktrees.
 
-**Still to do for this criterion:** run two Claude Code sessions at the same time, in two worktrees,
-on two independent features, and record overlapping commit times plus a screenshot of both
-sessions. This section will be updated with that run.
+**Parallel run on Dec 4: #12 and #30 at the same time.** Two Claude Code sub-agent sessions were
+started together, one per worktree, on two independent issues. Neither session touched the other's
+worktree.
+
+```bash
+git worktree add -b spike/12-realtime      ../buddyup-realtime origin/main
+git worktree add -b chore/30-expo-scaffold ../buddyup-mobile   origin/main
+```
+
+| Time (UTC, Dec 4) | Worktree | Commit |
+|---|---|---|
+| 02:49:51 | `buddyup-realtime` | `f59c228` test: failing tests for Pusher request signing (#12) |
+| 02:50:45 | `buddyup-realtime` | `5370d0b` feat: sign Pusher REST and private-channel requests (#12) |
+| 02:51:15 | `buddyup-mobile` | `24b03b5` test: failing tests for the Expo app scaffold (#30) |
+| 02:51:16 | `buddyup-realtime` | `9451f81` feat: dependency-free Pusher proof of concept (#12) |
+| 02:51:46 | `buddyup-realtime` | `c2de486` docs: real-time provider decision (#12) |
+| 02:52:20 | `buddyup-mobile` | `8a93567` feat: Expo app with theme tokens and a home screen (#30) |
+| 02:52:51 | `buddyup-realtime` | `999ce34` docs: Pusher Channels in AGENTS.md (#12) |
+| 02:52:57 | `buddyup-mobile` | `9e03498` ci: mobile workflow and setup docs (#30) |
+| 02:54:26 | `buddyup-mobile` | `7dd25fd`, `4667c7a` refactor and docs (#30) |
+
+The two sessions' commits interleave between 02:51:15 and 02:52:57, so both features were in
+progress at the same time. Each branch keeps its own TDD order (test commit first). Reproduce
+with `git log --format='%cI %h %s' origin/main..origin/spike/12-realtime` and the same command
+for `origin/chore/30-expo-scaffold`.
 
 Worktrees in Haoran's Claude Code environment (`git worktree list`, Dec 4; HW-only and scratch worktrees left out):
 
@@ -49,6 +71,8 @@ Worktrees in Haoran's Claude Code environment (`git worktree list`, Dec 4; HW-on
 | `buddyup-dod` | `docs/21-dod-security` | #21 / #58 |
 | `buddyup-stores` | `chore/1-store-bindings` | #1 (PR after Sijia's stack) |
 | `buddyup-readme` | `docs/27-readme` | #27 (PR after #42) |
+| `buddyup-realtime` | `spike/12-realtime` | #12 (parallel run) |
+| `buddyup-mobile` | `chore/30-expo-scaffold` | #30 (parallel run) |
 
 ## 2. Writer/reviewer: one session writes, another reviews
 
