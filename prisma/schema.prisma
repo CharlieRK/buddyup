@@ -114,6 +114,9 @@ model JoinRequest {
   createdAt  DateTime      @default(now())
 
   @@unique([activityId, userId])
+  // Request to join counts the user's PENDING requests in a Serializable transaction (#10); without
+  // this index Postgres takes coarse predicate locks and raises spurious P2034s.
+  @@index([userId, status])
 }
 
 model Message {
