@@ -78,7 +78,9 @@ test.describe("explore feed (US-05)", () => {
   test("fits the viewport with touch-sized filters and cards (US-05 AC2, AC3)", async ({ page }) => {
     await createActivity(page, `E2E layout ${Date.now()}`, "OUTDOORS", 24);
     await page.goto("/explore");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
     expect(overflow).toBe(false);
     for (const link of await page.getByRole("navigation", { name: "When" }).getByRole("link").all()) {
       const box = await link.boundingBox();

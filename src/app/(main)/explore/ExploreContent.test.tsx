@@ -54,10 +54,9 @@ describe("ExploreContent", () => {
   it("passes the URL filters to the service (US-05 AC3)", async () => {
     await renderContent({ category: "FOOD", date: "today" });
     expect(listUpcomingActivities).toHaveBeenCalledWith({ viewerId: "me", category: "FOOD", date: "today" });
-    expect(within(screen.getByRole("navigation", { name: "Category" })).getByRole("link", { name: "Food" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(
+      within(screen.getByRole("navigation", { name: "Category" })).getByRole("link", { name: "Food" }),
+    ).toHaveAttribute("aria-current", "page");
   });
 
   it("falls back to all upcoming activities for unknown filters (US-05 AC3)", async () => {

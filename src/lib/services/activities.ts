@@ -58,8 +58,7 @@ export async function listUpcomingActivities({
   date: FeedDate;
   now?: Date;
 }): Promise<FeedActivity[]> {
-  const startTime =
-    date === "all" ? { gt: now } : { gt: now, lt: campusDayEnd(now, date === "today" ? 0 : 6) };
+  const startTime = date === "all" ? { gt: now } : { gt: now, lt: campusDayEnd(now, date === "today" ? 0 : 6) };
 
   const rows = await db.activity.findMany({
     where: { status: { in: [...FEED_STATUSES] }, startTime, ...(category ? { category } : {}) },

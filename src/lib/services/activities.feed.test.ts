@@ -37,11 +37,12 @@ const row = (overrides: Partial<Row> = {}): Row => ({
   ...overrides,
 });
 
-const query = () => vi.mocked(db.activity.findMany).mock.calls[0][0] as unknown as {
-  where: Record<string, unknown>;
-  orderBy: unknown;
-  take: number;
-};
+const query = () =>
+  vi.mocked(db.activity.findMany).mock.calls[0][0] as unknown as {
+    where: Record<string, unknown>;
+    orderBy: unknown;
+    take: number;
+  };
 
 describe("listUpcomingActivities", () => {
   beforeEach(() => {
@@ -116,9 +117,11 @@ describe("listUpcomingActivities", () => {
 
   it("only loads the viewer's own pending or approved request (US-05 AC2)", async () => {
     await listUpcomingActivities({ viewerId: "me", date: "all", now });
-    const select = (vi.mocked(db.activity.findMany).mock.calls[0][0] as unknown as {
-      select: { joinRequests: { where: unknown } };
-    }).select;
+    const select = (
+      vi.mocked(db.activity.findMany).mock.calls[0][0] as unknown as {
+        select: { joinRequests: { where: unknown } };
+      }
+    ).select;
     expect(select.joinRequests.where).toEqual({ userId: "me", status: { in: ["PENDING", "APPROVED"] } });
   });
 });

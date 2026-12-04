@@ -7,7 +7,13 @@ export default function ExplorePage({ searchParams }: PageProps<"/explore">) {
   return (
     <main className="mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 lg:py-12">
       <h1 className="text-4xl font-extrabold text-ink sm:text-5xl">Explore</h1>
-      <Suspense fallback={<p role="status" className="mt-8 text-muted">Loading activities…</p>}>
+      <Suspense
+        fallback={
+          <p role="status" className="mt-8 text-muted">
+            Loading activities…
+          </p>
+        }
+      >
         <ExploreContent searchParams={searchParams} />
       </Suspense>
     </main>

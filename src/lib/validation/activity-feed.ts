@@ -5,8 +5,7 @@ export const FEED_DATE_VALUES = ["today", "week", "all"] as const;
 export type FeedDate = (typeof FEED_DATE_VALUES)[number];
 export type FeedQuery = { category?: CategoryValue; date: FeedDate };
 export type FeedQueryResult =
-  | { success: true; data: FeedQuery }
-  | { success: false; fields: Partial<Record<"category" | "date", string[]>> };
+  { success: true; data: FeedQuery } | { success: false; fields: Partial<Record<"category" | "date", string[]>> };
 
 // Shared by GET /api/v1/activities and the /explore page.
 const feedQuerySchema = z.object({

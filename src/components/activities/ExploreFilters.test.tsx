@@ -7,13 +7,17 @@ const group = (name: string) => screen.getByRole("navigation", { name });
 describe("ExploreFilters", () => {
   it("offers All and the seven categories as links (US-05 AC3)", () => {
     render(<ExploreFilters date="all" />);
-    const names = within(group("Category")).getAllByRole("link").map((a) => a.textContent);
+    const names = within(group("Category"))
+      .getAllByRole("link")
+      .map((a) => a.textContent);
     expect(names).toEqual(["All", "Sports", "Study", "Food", "Arts & Culture", "Outdoors", "Gaming", "Other"]);
   });
 
   it("offers Today, This week and All upcoming (US-05 AC3)", () => {
     render(<ExploreFilters date="all" />);
-    const names = within(group("When")).getAllByRole("link").map((a) => a.textContent);
+    const names = within(group("When"))
+      .getAllByRole("link")
+      .map((a) => a.textContent);
     expect(names).toEqual(["Today", "This week", "All upcoming"]);
   });
 
