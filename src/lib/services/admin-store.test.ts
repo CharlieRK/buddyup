@@ -39,8 +39,24 @@ describe("createAdminStore", () => {
   it("labels a deleted target as null and selects only the reporter's id and name", async () => {
     const createdAt = new Date("2026-12-01T12:00:00Z");
     const reportFindMany = vi.fn(async () => [
-      { id: "r1", targetType: "ACTIVITY", targetId: "gone", reason: "SPAM", details: null, createdAt, reporter: { id: "u1", name: "Ana" } },
-      { id: "r2", targetType: "USER", targetId: "u2", reason: "OTHER", details: "x", createdAt, reporter: { id: "u1", name: "Ana" } },
+      {
+        id: "r1",
+        targetType: "ACTIVITY",
+        targetId: "gone",
+        reason: "SPAM",
+        details: null,
+        createdAt,
+        reporter: { id: "u1", name: "Ana" },
+      },
+      {
+        id: "r2",
+        targetType: "USER",
+        targetId: "u2",
+        reason: "OTHER",
+        details: "x",
+        createdAt,
+        reporter: { id: "u1", name: "Ana" },
+      },
     ]);
     const client = {
       report: { findMany: reportFindMany },

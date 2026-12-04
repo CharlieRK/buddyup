@@ -206,7 +206,8 @@ function makeTx(c: Prisma.TransactionClient): JoinRequestTx {
     transitionRequest: (requestId, from, to) =>
       compareAndSet(() => c.joinRequest.update({ where: { id: requestId, status: from }, data: { status: to } })),
     markActivityFull: async (activityId) =>
-      (await c.activity.updateMany({ where: { id: activityId, status: "OPEN" }, data: { status: "FULL" } })).count === 1,
+      (await c.activity.updateMany({ where: { id: activityId, status: "OPEN" }, data: { status: "FULL" } })).count ===
+      1,
     // Explicit select: never email or passwordHash.
     listPendingForActivity: async (activityId) => {
       const rows = await c.joinRequest.findMany({

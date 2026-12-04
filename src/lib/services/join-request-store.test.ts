@@ -34,9 +34,7 @@ describe("createJoinRequestStore", () => {
 
   it("shows the host only the requester's profile summary, never email or passwordHash (security)", async () => {
     const findMany = vi.fn(async () => []);
-    const $transaction = vi.fn(async (fn: (client: unknown) => Promise<unknown>) =>
-      fn({ joinRequest: { findMany } }),
-    );
+    const $transaction = vi.fn(async (fn: (client: unknown) => Promise<unknown>) => fn({ joinRequest: { findMany } }));
     const store = createJoinRequestStore({ $transaction } as unknown as PrismaClient);
     await store.transaction((tx) => tx.listPendingForActivity("a1"), { isolation: "ReadCommitted" });
     expect(findMany).toHaveBeenCalledWith(
@@ -53,9 +51,7 @@ describe("createJoinRequestStore", () => {
     const update = vi.fn(async () => {
       throw Object.assign(new Error("No record found"), { code: "P2025" });
     });
-    const $transaction = vi.fn(async (fn: (client: unknown) => Promise<unknown>) =>
-      fn({ joinRequest: { update } }),
-    );
+    const $transaction = vi.fn(async (fn: (client: unknown) => Promise<unknown>) => fn({ joinRequest: { update } }));
     const store = createJoinRequestStore({ $transaction } as unknown as PrismaClient);
     const result = await store.transaction((tx) => tx.transitionRequest("r1", "PENDING", "APPROVED"), {
       isolation: "ReadCommitted",
@@ -66,9 +62,7 @@ describe("createJoinRequestStore", () => {
 
   it("keeps the original createdAt when reopening a withdrawn request (contract 5)", async () => {
     const update = vi.fn(async () => null);
-    const $transaction = vi.fn(async (fn: (client: unknown) => Promise<unknown>) =>
-      fn({ joinRequest: { update } }),
-    );
+    const $transaction = vi.fn(async (fn: (client: unknown) => Promise<unknown>) => fn({ joinRequest: { update } }));
     const store = createJoinRequestStore({ $transaction } as unknown as PrismaClient);
     await store.transaction((tx) => tx.reopenWithdrawnRequest("r1", "again"), { isolation: "Serializable" });
     expect(update).toHaveBeenCalledWith({
