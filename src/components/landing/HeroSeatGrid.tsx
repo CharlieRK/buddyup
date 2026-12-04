@@ -1,6 +1,7 @@
 type Seat = "taken" | "you" | "open";
 
 // The mockup's 3 x 6 board (docs/mockups/01-landing.png).
+// prettier-ignore
 const SEATS: readonly Seat[] = [
   "taken", "taken", "you", "taken", "open", "open",
   "taken", "taken", "open", "taken", "open", "open",

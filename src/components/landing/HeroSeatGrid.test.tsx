@@ -6,6 +6,7 @@ describe("HeroSeatGrid", () => {
   it("draws the mockup's 18 seats: taken, yours and open (#54 AC1)", () => {
     const { container } = render(<HeroSeatGrid />);
     const seats = [...container.querySelectorAll("[data-seat]")].map((seat) => seat.getAttribute("data-seat"));
+    // prettier-ignore
     expect(seats).toEqual([
       "taken", "taken", "you", "taken", "open", "open",
       "taken", "taken", "open", "taken", "open", "open",

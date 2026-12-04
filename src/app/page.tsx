@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { HeroSeatGrid } from "@/components/landing/HeroSeatGrid";
 import { SignedInRedirect } from "@/components/landing/SignedInRedirect";
 import { PublicHeader } from "@/components/layout/PublicHeader";
-
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+import { FOCUS_RING } from "@/components/ui/focus-ring";
 
 const STEPS = [
   { title: "Post what you’re doing", text: "A title, a time, a place, and how many people you want." },
@@ -29,13 +28,13 @@ export default function Home() {
             <div className="flex flex-wrap gap-3">
               <Link
                 href="/signup"
-                className={`inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 font-bold text-primary-ink hover:opacity-90 ${FOCUS}`}
+                className={`inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 font-bold text-primary-ink hover:opacity-90 ${FOCUS_RING}`}
               >
                 Sign up with school email
               </Link>
               <Link
                 href="/explore"
-                className={`inline-flex min-h-12 items-center justify-center rounded-xl bg-surface-2 px-6 font-bold text-ink hover:bg-line ${FOCUS}`}
+                className={`inline-flex min-h-12 items-center justify-center rounded-xl bg-surface-2 px-6 font-bold text-ink hover:bg-line ${FOCUS_RING}`}
               >
                 Browse activities
               </Link>

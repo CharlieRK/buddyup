@@ -24,18 +24,20 @@ describe("landing page /", () => {
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveTextContent("Got a plan? Find people to do it with.");
     expect(
-      screen.getByText("Post anything from a pickup game to a ramen run and see who’s in. Only Northeastern students can join."),
+      screen.getByText(
+        "Post anything from a pickup game to a ramen run and see who’s in. Only Northeastern students can join.",
+      ),
     ).toBeInTheDocument();
   });
 
   it("shows the three-step how it works in order (#54 AC1)", () => {
     renderHome();
     const steps = screen.getByRole("region", { name: "How it works" });
-    expect(within(steps).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-      "Post what you’re doing",
-      "Students ask to join",
-      "Meet up",
-    ]);
+    expect(
+      within(steps)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(["Post what you’re doing", "Students ask to join", "Meet up"]);
     expect(within(steps).getByText("A title, a time, a place, and how many people you want.")).toBeInTheDocument();
     expect(within(steps).getByText("You see who they are and choose who comes along.")).toBeInTheDocument();
     expect(within(steps).getByText("Sort out the details in the group chat, then go.")).toBeInTheDocument();
