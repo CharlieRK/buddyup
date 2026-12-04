@@ -8,6 +8,8 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
+    // `npm run db:seed` (#20). tsx resolves the `@/` alias and the generated client's imports.
+    seed: "tsx prisma/seed.ts",
   },
   datasource: {
     url: migrationDatabaseUrl(process.env),
