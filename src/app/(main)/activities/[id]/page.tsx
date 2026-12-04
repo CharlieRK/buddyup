@@ -14,7 +14,13 @@ export default function ActivityDetailPage({ params }: PageProps<"/activities/[i
         <span aria-hidden="true">‹</span>
         Back to Explore
       </Link>
-      <Suspense fallback={<p role="status" className="mt-8 text-muted">Loading activity…</p>}>
+      <Suspense
+        fallback={
+          <p role="status" className="mt-8 text-muted">
+            Loading activity…
+          </p>
+        }
+      >
         <ActivityDetailContent params={params} />
       </Suspense>
     </main>

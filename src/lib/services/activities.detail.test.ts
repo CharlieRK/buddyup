@@ -23,14 +23,15 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const args = () => vi.mocked(db.activity.findUnique).mock.calls[0][0] as unknown as {
-  where: unknown;
-  select: Record<string, unknown> & {
-    host: { select: Record<string, boolean> };
-    joinRequests: { where: unknown; orderBy: unknown; select: { user: { select: Record<string, boolean> } } };
-    _count: { select: { joinRequests: { where: unknown } } };
+const args = () =>
+  vi.mocked(db.activity.findUnique).mock.calls[0][0] as unknown as {
+    where: unknown;
+    select: Record<string, unknown> & {
+      host: { select: Record<string, boolean> };
+      joinRequests: { where: unknown; orderBy: unknown; select: { user: { select: Record<string, boolean> } } };
+      _count: { select: { joinRequests: { where: unknown } } };
+    };
   };
-};
 
 describe("getActivityDetail", () => {
   beforeEach(() => {

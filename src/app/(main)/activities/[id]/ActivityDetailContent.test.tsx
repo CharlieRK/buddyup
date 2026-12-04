@@ -122,7 +122,10 @@ describe("ActivityDetailContent", () => {
       detail({ host: { id: "me", name: "Haoran Lyu", major: null, gradYear: null }, pendingCount: 2 }),
     );
     await renderContent();
-    expect(screen.getByRole("link", { name: "Manage requests (2)" })).toHaveAttribute("href", "/activities/act-1/requests");
+    expect(screen.getByRole("link", { name: "Manage requests (2)" })).toHaveAttribute(
+      "href",
+      "/activities/act-1/requests",
+    );
     expect(screen.queryByText(/^join:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^report:/)).not.toBeInTheDocument();
     expect(getViewerJoinState).not.toHaveBeenCalled();

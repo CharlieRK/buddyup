@@ -62,7 +62,9 @@ test.describe("activity detail (US-06)", () => {
       "href",
       `/activities/${id}/requests`,
     );
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
     expect(overflow).toBe(false);
   });
 
