@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BuddyUp real-time spike (#12)</title>
+  </head>
+  <body>
+    <main>
+      <h1>Real-time spike: receive one event</h1>
+      <p>
+        Open as <code>receive.html?key=PUSHER_KEY&amp;cluster=us2</code>, then run <code>publish.mjs</code>. The key
+        is the public app key, never the secret.
+      </p>
+      <p id="status" role="status">Not connected.</p>
+      <ol id="events" aria-label="Received events"></ol>
+    </main>
+    <script>
+      // Raw Pusher WebSocket protocol, no client library:
+      // https://pusher.com/docs/channels/library_auth_reference/pusher-websockets-protocol/
+      const params = new URLSearchParams(location.search);
+      const key = params.get("key");
+      const cluster = params.get("cluster") || "us2";
+      const status = document.getElementById("status");
+      const list = document.getElementById("events");
+
+      if (!key) {
+        status.textContent = "Add ?key=<Pusher app key>&cluster=<cluster> to the URL.";
+      } else {
+        const socket = new WebSocket(`wss://ws-${cluster}.pusher.com/app/${encodeURIComponent(key)}?protocol=7&client=buddyup-spike&version=0.1`);
+        socket.addEventListener("message", (message) => {
+          const frame = JSON.parse(message.data);
+          if (frame.event === "pusher:connection_established") {
+            status.textContent = "Connected. Subscribing to poc-activity…";
+            socket.send(JSON.stringify({ event: "pusher:subscribe", data: { channel: "poc-activity" } }));
+          } else if (frame.event === "pusher_internal:subscription_succeeded") {
+            status.textContent = "Subscribed to poc-activity. Waiting for an event.";
+          } else if (frame.event === "pusher:ping") {
+            socket.send(JSON.stringify({ event: "pusher:pong", data: {} }));
+          } else if (frame.event === "spots-changed") {
+            const item = document.createElement("li");
+            item.textContent = `${new Date().toLocaleTimeString()}: ${frame.data}`;
+            list.append(item);
+            status.textContent = "Event received.";
+          } else if (frame.event === "pusher:error") {
+            status.textContent = `Pusher error: ${JSON.stringify(frame.data)}`;
+          }
+        });
+        socket.addEventListener("close", () => {
+          status.textContent = "Disconnected.";
+        });
+      }
+    </script>
+  </body>
+</html>
