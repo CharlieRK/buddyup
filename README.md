@@ -157,8 +157,8 @@ listed in [`docs/setup.md`](docs/setup.md) §8.
 | `/fix-issue <n>` | `.claude/skills/fix-issue/` | Issue → plan → red tests → implementation → verification → report. v2 fixes what went wrong in the first real run |
 | `/create-pr` | `.claude/skills/create-pr/` | PR title from the main commit, `Closes #<n>`, the acceptance-criteria checklist and an AI-disclosure section |
 | Sub-agents | `.claude/agents/` | `test-writer` writes the failing tests for an issue. `security-reviewer` reviews a diff against the OWASP rules |
-| MCP | `.mcp.json` | Tools Claude Code can call (#24) |
-| Hooks | `.claude/settings.json` | Lint and format after edits, block `.env` and applied migrations (#22) |
+| MCP | `.mcp.json` | `github` for issues and PRs, `playwright` to drive a browser for UI checks (#24) |
+| Hooks | `.claude/settings.json`, `.claude/hooks/` | Block edits to `.env` and applied migrations; run ESLint and a Prettier check on each edited file; run the tests before Claude stops (#22) |
 
 Every PR has an AI-disclosure section.
 
