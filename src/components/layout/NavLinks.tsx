@@ -22,8 +22,12 @@ export function currentSection(pathname: string): NavSection | null {
 }
 
 export function NavLinks({ className = "" }: { className?: string }) {
-  const current = currentSection(usePathname());
+  return <NavLinkList className={className} current={currentSection(usePathname())} />;
+}
 
+// Also the Suspense fallback in TopNav: while a route with an unknown dynamic param is
+// prerendered, usePathname() suspends, so the links render with no current page until it resolves.
+export function NavLinkList({ className = "", current }: { className?: string; current: NavSection | null }) {
   return (
     <nav aria-label="Main" className={className}>
       <ul className="flex gap-1">

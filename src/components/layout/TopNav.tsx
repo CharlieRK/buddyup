@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { NavLinks } from "@/components/layout/NavLinks";
+import { NavLinkList, NavLinks } from "@/components/layout/NavLinks";
 import { UserAvatarLink } from "@/components/layout/UserAvatarLink";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+const NAV_CLASS = "order-3 w-full pb-2 sm:order-2 sm:w-auto sm:flex-1 sm:pb-0";
 
 // One row on desktop. On a phone the links wrap to a second row of tabs (the mockup hides them,
 // which leaves no way to reach My activities), and Create activity shrinks to a "+" button.
@@ -23,7 +24,10 @@ export function TopNav() {
           BuddyUp
         </Link>
 
-        <NavLinks className="order-3 w-full pb-2 sm:order-2 sm:w-auto sm:flex-1 sm:pb-0" />
+        {/* usePathname() suspends while routes like /activities/[id]/requests prerender (Cache Components). */}
+        <Suspense fallback={<NavLinkList className={NAV_CLASS} current={null} />}>
+          <NavLinks className={NAV_CLASS} />
+        </Suspense>
 
         <div className="order-2 ml-auto flex h-14 items-center gap-3 sm:order-3 sm:ml-0 sm:h-[68px]">
           <Link
