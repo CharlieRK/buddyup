@@ -4,6 +4,7 @@
 #   2 lint       eslint + prettier. Prettier runs on the files the PR or push changes (merge base to
 #                HEAD), not yet on the whole repository: see docs/formatting.md for why and for the
 #                switch to `npm run format:check`. Its own tests (`npm run test:scripts`) run here too.
+#                The Claude Code hook tests (.claude/hooks/*.test.mjs, #22) run here once the hooks exist.
 #   3 typecheck  next typegen + prisma generate + tsc
 #   4 test       vitest with coverage, fails below 70% lines, uploads the report. Then the
 #                real-database tests (*.integration.test.ts) against a disposable postgres:17 service,
@@ -88,6 +89,24 @@ jobs:
       - name: Tests for the Prettier changed-files check
         if: ${{ !cancelled() }}
         run: npm run test:scripts
+      # Claude Code hooks (#22, PR #56) ship with node:test files. Call node directly, not
+      # `npm run test:hooks`, so a package.json merge can't drop the step. No .claude/hooks folder
+      # yet: notice and pass. A hooks folder without tests fails, so they can't be skipped silently.
+      # On Linux one case-insensitive-path test is skipped by design (61 pass + 1 skipped).
+      - name: Claude Code hook tests (#22)
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          files=(.claude/hooks/*.test.mjs)
+          if [ "${#files[@]}" -eq 0 ]; then
+            if [ -e .claude/hooks ]; then
+              echo "::error::.claude/hooks exists but has no *.test.mjs files"
+              exit 1
+            fi
+            echo "::notice::No Claude Code hooks on this branch yet (#22); nothing to test."
+            exit 0
+          fi
+          node --test "${files[@]}"
 
   typecheck:
     name: typecheck
