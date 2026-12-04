@@ -38,11 +38,12 @@ test.describe("admin, signed out (US-13 AC1)", () => {
 
 test.describe("admin, signed in (US-13)", () => {
   test.skip(process.env.E2E_DATABASE !== "1", NEEDS_DATABASE);
+  test.skip(!process.env.E2E_PASSWORD, "Set E2E_PASSWORD to the seed (#20) account password.");
 
   async function logIn(page: import("@playwright/test").Page, email: string) {
     await page.goto("/login");
     await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill("Password123!");
+    await page.getByLabel("Password").fill(process.env.E2E_PASSWORD ?? "");
     await page.getByRole("button", { name: "Log in" }).click();
   }
 

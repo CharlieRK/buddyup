@@ -53,17 +53,17 @@ If something in a request conflicts with this file, point out the conflict and a
 | Layer | Package | Version |
 |---|---|---|
 | Runtime | Node.js | 24.x |
-| Framework | `next` (App Router, Turbopack) | 16.4.3 |
+| Framework | `next` (App Router, Turbopack) | 16.4.6 |
 | UI | `react` / `react-dom` | 19.3.0 |
 | Language | `typescript` (strict) | 5.9.3 |
 | Styling | `tailwindcss` + `@tailwindcss/turbopack` | 4.3.3 |
 | Database | PostgreSQL (hosted, e.g. Neon) | — |
 | ORM | `prisma` / `@prisma/client` (pinned exact) | 7.10.1 |
 | Validation | `zod` | 4.6.7 |
-| Auth | Auth.js (`next-auth`, Credentials provider, JWT session strategy) + `bcryptjs` (password hashing) | pinned when added in #4 / 3.0.3 |
+| Auth | Auth.js (`next-auth`, Credentials provider, JWT session strategy) + `bcryptjs` (password hashing) | 5.0.0-beta.32 (exact; v5 is only published as beta) / 3.0.3 |
 | Unit + integration tests | `vitest` + `@testing-library/react` + `jsdom` | 5.0.5 / 16.3.3 / 29.1.1 |
 | E2E tests | `@playwright/test` (desktop + mobile projects) | 1.64.1 |
-| Lint | `eslint` + `eslint-config-next` | 9.39.5 / 16.4.3 |
+| Lint | `eslint` + `eslint-config-next` | 9.39.5 / 16.4.6 |
 | Hosting | Vercel (preview deploy per PR) | — |
 | Real-time | Managed WebSocket provider, decided in issue #12 (stretch scope for P3) | TBD |
 | Mobile app (stretch) | Expo (React Native) + Expo Router + `expo-secure-store`, in `mobile/` | Expo SDK pinned when scaffolded |
@@ -141,8 +141,10 @@ Page / Component  ──fetch──▶  /api/v1 route handler  ──▶  servic
        └── Server Components may call services directly for reads
 ```
 
-- **Route handlers are thin**: parse input with the Zod schema → check auth → call a service →
-  return a response with the helpers in `lib/api/responses.ts`.
+- **Route handlers are thin**, always in this order: check auth (`requireUser()` / `requireAdmin()`)
+  → rate limit where the route has one → read the body with `readJsonBody()` (Content-Type and size
+  cap) → parse with the Zod schema → call a service → return a response with the helpers in
+  `lib/api/responses.ts`.
 - **Services hold the rules** (e.g., "host counts as first member", "can't approve when full")
   and take plain typed inputs. They never read `Request` or cookies.
 - **All mutations go through the REST API** (`/api/v1`), not Server Actions. The API is a P2
@@ -160,12 +162,15 @@ Page / Component  ──fetch──▶  /api/v1 route handler  ──▶  servic
 
 ### 2.3 API conventions
 
-- Base path `/api/v1`. Endpoints and methods are listed in `docs/PRD.md` section 9.
+- Base path `/api/v1`. Endpoints and methods are listed in `docs/PRD.md` section 9. Exception:
+  Auth.js owns `/api/auth/*` (`src/app/api/auth/[...nextauth]/route.ts`); don't add routes there.
 - JSON only. Dates are ISO 8601 strings in UTC.
 - Success: `{ "data": ... }` with `200` (read/update) or `201` (create).
 - Error: `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "fields": { "title": ["..."] } } }`.
-- Status codes: `400` invalid input, `401` not signed in, `403` not allowed, `404` not found,
-  `409` conflict (duplicate request, activity full), `500` unexpected.
+- Status codes: `400` invalid input (including a body over the route's size cap: "The request is
+  too large.", never `413`), `401` not signed in, `403` not allowed, `404` not found, `409` conflict
+  (duplicate request, activity full), `429` rate limited (with `Retry-After`), `500` unexpected
+  (generic message, never the internal error text).
 - Every new or changed endpoint updates the OpenAPI spec (issue #18) in the same PR.
 
 ---
@@ -338,8 +343,10 @@ classes (`bg-surface`, `text-muted`, `border-line`, ...). **Never hard-code hex 
 
 - **Board**: https://github.com/users/CharlieRK/projects/1 — columns Backlog → Sprint Todo →
   In Progress → In Review → Done. P3 phases (see `docs/p3/proposal.md`): Setup Nov 18–20,
-  milestone "P3 Sprint 1" (Nov 21 – Nov 28), milestone "P3 Sprint 2" (Nov 29 – Dec 4),
-  polish Dec 5–7, due Dec 8. Issues labeled `scope:stretch` are only picked up if time allows.
+  milestone "P3 Sprint 1" (Nov 21 – Nov 28), milestone "P3 Sprint 2" (Nov 29 – Dec 9: the web
+  MVP and every required P3 item done by Wed Dec 9, Sijia's last working day), stretch Dec 10–13,
+  polish Dec 14–15, submit the evening of Tue Dec 15 (due Dec 16). Issues labeled `scope:stretch`
+  are only picked up in the stretch window.
 - **One branch per issue**, created from up-to-date `main`:
   `feature/<issue>-<short-desc>`, `fix/<issue>-...`, `chore/<issue>-...`, `docs/<issue>-...`
   (e.g. `feature/7-create-activity`). Never commit directly to `main`.
@@ -420,6 +427,14 @@ classes (`bg-surface`, `text-muted`, `border-line`, ...). **Never hard-code hex 
 
 ## Changelog
 
+- **v3.2 — 2026-12-03**: The P3 deadline is Dec 16, not Dec 8 (#51). Sprint 2 runs to Dec 9
+  (Sijia is unavailable after that), stretch scope Dec 10–13, polish Dec 14–15, submit Dec 15.
+- **v3.1 — 2026-12-02**: Follow-ups from the PR #29 review and the dependency audit:
+  - Route handler order is auth → rate limit → body → Zod → service (v3 said parse before auth).
+  - Added `429`, the 400-for-oversized-body rule, and the Auth.js `/api/auth/*` exception.
+  - `next` / `eslint-config-next` 16.4.3 → 16.4.6 (7 Next.js advisories, and 16.4.3's build
+    advisory notice made the first `next build` fail); `next-auth` pinned to 5.0.0-beta.32; unused
+    `jose` removed; `effect` overridden to 3.22.5 so Prisma stays on 7.10.1.
 - **v3 — 2026-11-17**: Moved to Project 3 (`docs/p3/proposal.md`):
   - Auth switches from custom `jose` JWT to Auth.js (P3 requires Auth.js, Clerk, or equivalent);
     `@northeastern.edu` restriction and bcrypt hashing stay.

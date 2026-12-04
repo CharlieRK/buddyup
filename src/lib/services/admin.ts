@@ -8,6 +8,7 @@ import {
   type OpenReportRow,
 } from "@/lib/services/admin-store";
 import { MAX_SERIALIZATION_ATTEMPTS } from "@/lib/services/join-request-policy";
+import { isSerializationFailure } from "@/lib/services/serializable";
 import type { ReportReason, ReportTargetType } from "@/lib/services/report-store";
 import type { ModerationAction, ResolveReportInput, UpdateUserStatusInput } from "@/lib/validation/admin";
 
@@ -76,11 +77,8 @@ export async function getAdminStats(admin: CurrentUser | null, now: Date = new D
   };
 }
 
-function isSerializationFailure(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
-}
-
-// Bounded retry on Postgres serialization conflicts (Prisma P2034); each attempt re-reads.
+// Bounded retry on Postgres serialization conflicts (Prisma P2034, or the pg adapter's
+// TransactionWriteConflict; see serializable.ts); each attempt re-reads.
 async function runSerializable<T>(store: AdminStore, fn: (tx: AdminTx) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {

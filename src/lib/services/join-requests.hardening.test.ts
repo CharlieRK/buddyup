@@ -113,6 +113,18 @@ function pendingRows(count: number, userId = "u1"): JoinRequestRecord[] {
   }));
 }
 
+// #11 review of PR #38: how @prisma/adapter-pg reports a Serializable conflict (no `code`).
+function adapterConflict(): Error {
+  return Object.assign(new Error("TransactionWriteConflict"), {
+    name: "DriverAdapterError",
+    cause: {
+      kind: "TransactionWriteConflict",
+      originalCode: "40001",
+      originalMessage: "could not serialize access due to read/write dependencies among transactions",
+    },
+  });
+}
+
 async function rejection(promise: Promise<unknown>): Promise<unknown> {
   try {
     await promise;
@@ -198,6 +210,38 @@ describe("atomic cap enforcement (concurrency)", () => {
     const error = await rejection(requestToJoin({ id: "u1" }, "a", {}, store));
     expect(error).toMatchObject({ status: 409, code: "CONCURRENT_UPDATE" });
     expect(calls).toBe(MAX_SERIALIZATION_ATTEMPTS);
+  });
+
+  it("stops after a bounded number of pg adapter TransactionWriteConflict errors with 409 CONCURRENT_UPDATE (#11 review)", async () => {
+    let calls = 0;
+    const store: JoinRequestStore = {
+      listForUser: async () => [],
+      transaction: async () => {
+        calls += 1;
+        throw adapterConflict();
+      },
+    };
+    const error = await rejection(requestToJoin({ id: "u1" }, "a", {}, store));
+    expect(error).toMatchObject({ status: 409, code: "CONCURRENT_UPDATE" });
+    expect(calls).toBe(MAX_SERIALIZATION_ATTEMPTS);
+  });
+
+  it("retries a pg adapter TransactionWriteConflict and then succeeds (#11 review)", async () => {
+    const fake = createFake([], [activity("a")]);
+    let calls = 0;
+    const store: JoinRequestStore = {
+      listForUser: fake.store.listForUser,
+      transaction: (fn, opts) => {
+        calls += 1;
+        if (calls === 1) return Promise.reject(adapterConflict());
+        return fake.store.transaction(fn, opts);
+      },
+    };
+    const dto = await requestToJoin({ id: "u1" }, "a", { message: "hi" }, store);
+    expect(dto).toMatchObject({ activityId: "a", status: "PENDING", message: "hi" });
+    expect(calls).toBe(2);
+    expect(fake.rows).toHaveLength(1);
+    expect(fake.rows[0]).toMatchObject({ activityId: "a", userId: "u1", status: "PENDING" });
   });
 
   it("does not retry other errors", async () => {

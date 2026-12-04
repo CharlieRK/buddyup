@@ -23,7 +23,8 @@ vi.mock("@/lib/services/admin-store", () => ({ getAdminStore: () => fake.store }
 // - reads see committed data plus the transaction's own writes (Read Committed);
 // - compare-and-set updates take a row lock held until the transaction ends, and re-check the
 //   latest committed row once they get it, like UPDATE ... WHERE status = ... does;
-// - commits can be made to fail with Prisma's serialization error P2034.
+// - commits can be made to fail with Prisma's serialization error P2034, or with any other error
+//   (e.g. the pg adapter's DriverAdapterError, #39 review).
 // Every operation yields to the event loop first, so concurrent calls really interleave.
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -44,7 +45,7 @@ type Fake = {
   committed: Tables;
   transactionOptions: Isolation[];
   stats: { commits: number; rollbacks: number };
-  failNextCommits: (count: number) => void;
+  failNextCommits: (count: number, makeError?: () => Error) => void;
   // Runs once at the start of the next tx.resolveReport, to let "another admin" commit first.
   beforeNextResolve: (hook: () => void) => void;
 };
@@ -59,6 +60,8 @@ function createFake(seed: { reports?: ReportRow[]; activities?: ModerationActivi
   const transactionOptions: Isolation[] = [];
   const stats = { commits: 0, rollbacks: 0 };
   let pendingCommitFailures = 0;
+  let makeCommitError: () => Error = () =>
+    Object.assign(new Error("could not serialize access"), { code: "P2034" });
   let resolveHook: (() => void) | null = null;
 
   function makeTx(writes: Tables, owned: Map<string, () => void>): AdminTx {
@@ -137,7 +140,7 @@ function createFake(seed: { reports?: ReportRow[]; activities?: ModerationActivi
         await tick();
         if (pendingCommitFailures > 0) {
           pendingCommitFailures -= 1;
-          throw Object.assign(new Error("could not serialize access"), { code: "P2034" });
+          throw makeCommitError();
         }
         for (const [id, row] of writes.reports) committed.reports.set(id, row);
         for (const [id, row] of writes.activities) committed.activities.set(id, row);
@@ -160,8 +163,9 @@ function createFake(seed: { reports?: ReportRow[]; activities?: ModerationActivi
     committed,
     transactionOptions,
     stats,
-    failNextCommits: (count) => {
+    failNextCommits: (count, makeError) => {
       pendingCommitFailures = count;
+      if (makeError) makeCommitError = makeError;
     },
     beforeNextResolve: (hook) => {
       resolveHook = hook;
@@ -327,6 +331,59 @@ describe("resolveReport: serialization retries (US-13 AC3)", () => {
     });
     await catchError(resolveReport(ADMIN, "rep1", { action: "REMOVE_ACTIVITY" }));
     expect(fake.transactionOptions).toHaveLength(1);
+  });
+});
+
+// #39 review: with @prisma/adapter-pg a Serializable conflict is a DriverAdapterError with no
+// `code`; the Postgres details are in `cause` (seen on Postgres 16 + Prisma 7.10.1 in the #38 review).
+const adapterConflict = () =>
+  Object.assign(new Error("TransactionWriteConflict"), {
+    name: "DriverAdapterError",
+    cause: {
+      kind: "TransactionWriteConflict",
+      originalCode: "40001",
+      originalMessage: "could not serialize access due to read/write dependencies among transactions",
+    },
+  });
+const adapterUniqueViolation = () =>
+  Object.assign(new Error("UniqueConstraintViolation"), {
+    name: "DriverAdapterError",
+    cause: { kind: "UniqueConstraintViolation", originalCode: "23505" },
+  });
+
+describe("resolveReport: pg adapter serialization conflicts (US-13 AC3, #39 review)", () => {
+  it("retries REMOVE_ACTIVITY after an adapter TransactionWriteConflict and succeeds on the second attempt", async () => {
+    fake.failNextCommits(1, adapterConflict);
+    expect(await resolveReport(ADMIN, "rep1", { action: "REMOVE_ACTIVITY" })).toMatchObject({ status: "ACTIONED" });
+    expect(fake.transactionOptions).toEqual([{ isolation: "Serializable" }, { isolation: "Serializable" }]);
+    expect(fake.committed.activities.get("act1")?.status).toBe("CANCELLED");
+    expect(fake.committed.reports.get("rep1")).toMatchObject({ status: "ACTIONED", resolvedById: "admin1" });
+    expect(fake.stats).toEqual({ commits: 1, rollbacks: 1 });
+  });
+
+  it(`gives up with 409 CONCURRENT_UPDATE after ${MAX_SERIALIZATION_ATTEMPTS} adapter conflicts and commits nothing`, async () => {
+    fake.failNextCommits(MAX_SERIALIZATION_ATTEMPTS, adapterConflict);
+    expectHttpError(await catchError(resolveReport(ADMIN, "rep1", { action: "REMOVE_ACTIVITY" })), 409, "CONCURRENT_UPDATE");
+    expect(fake.transactionOptions).toHaveLength(MAX_SERIALIZATION_ATTEMPTS);
+    expect(fake.committed.activities.get("act1")?.status).toBe("OPEN");
+    expect(fake.committed.reports.get("rep1")?.status).toBe("OPEN");
+  });
+
+  it("rethrows a non-retryable adapter error after one attempt, not as CONCURRENT_UPDATE, and commits nothing", async () => {
+    const failure = adapterUniqueViolation();
+    fake.failNextCommits(1, () => failure);
+    expect(await catchError(resolveReport(ADMIN, "rep1", { action: "REMOVE_ACTIVITY" }))).toBe(failure);
+    expect(fake.transactionOptions).toEqual([{ isolation: "Serializable" }]);
+    expect(fake.committed.activities.get("act1")?.status).toBe("OPEN");
+    expect(fake.committed.reports.get("rep1")?.status).toBe("OPEN");
+  });
+
+  it("does not retry DISMISS (Read Committed) after an adapter conflict", async () => {
+    const failure = adapterConflict();
+    fake.failNextCommits(1, () => failure);
+    expect(await catchError(resolveReport(ADMIN, "rep1", { action: "DISMISS" }))).toBe(failure);
+    expect(fake.transactionOptions).toEqual([{ isolation: "ReadCommitted" }]);
+    expect(fake.committed.reports.get("rep1")?.status).toBe("OPEN");
   });
 });
 

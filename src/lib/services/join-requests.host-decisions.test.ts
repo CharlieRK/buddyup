@@ -348,6 +348,56 @@ describe("changeRequestStatus: filling the last spot", () => {
     expect(fake.rows.get("r1")?.status).toBe("PENDING");
     expect(fake.activity.status).toBe("OPEN");
   });
+
+  // #11 review of PR #38: with @prisma/adapter-pg a Serializable conflict arrives as a
+  // DriverAdapterError without `code`; the Postgres details are in `cause`.
+  const adapterConflict = () =>
+    Object.assign(new Error("TransactionWriteConflict"), {
+      name: "DriverAdapterError",
+      cause: {
+        kind: "TransactionWriteConflict",
+        originalCode: "40001",
+        originalMessage: "could not serialize access due to read/write dependencies among transactions",
+      },
+    });
+
+  it("retries the whole transaction after a pg adapter TransactionWriteConflict and ends with one approval and FULL (US-08 AC4, #11 review)", async () => {
+    const original = fake.tx.markActivityFull.bind(fake.tx);
+    const markFull = vi
+      .spyOn(fake.tx, "markActivityFull")
+      .mockRejectedValueOnce(adapterConflict())
+      .mockImplementation(original);
+    const result = await changeRequestStatus(HOST, "r1", "APPROVED", fake.store);
+    expect(markFull).toHaveBeenCalledTimes(2);
+    expect(fake.transactionOptions).toHaveLength(2);
+    expect(fake.approvedCount()).toBe(3);
+    expect(fake.rows.get("r1")?.status).toBe("APPROVED");
+    expect(fake.activity.status).toBe("FULL");
+    expect(result).toMatchObject({ activity: { spotsTaken: 4, status: "FULL" } });
+  });
+
+  it(`gives up with 409 CONCURRENT_UPDATE after ${MAX_SERIALIZATION_ATTEMPTS} pg adapter conflicts and commits nothing (US-08 security, #11 review)`, async () => {
+    vi.spyOn(fake.tx, "markActivityFull").mockRejectedValue(adapterConflict());
+    expectHttpError(await catchError(changeRequestStatus(HOST, "r1", "APPROVED", fake.store)), 409, "CONCURRENT_UPDATE");
+    expect(fake.transactionOptions).toHaveLength(MAX_SERIALIZATION_ATTEMPTS);
+    expect(fake.rows.get("r1")?.status).toBe("PENDING");
+    expect(fake.activity.status).toBe("OPEN");
+  });
+
+  it("rethrows a non-retryable pg adapter error after one attempt instead of CONCURRENT_UPDATE (US-08 security, #11 review)", async () => {
+    const failure = Object.assign(new Error("UniqueConstraintViolation"), {
+      name: "DriverAdapterError",
+      cause: { kind: "UniqueConstraintViolation", originalCode: "23505" },
+    });
+    vi.spyOn(fake.tx, "markActivityFull").mockRejectedValue(failure);
+    const error = await catchError(changeRequestStatus(HOST, "r1", "APPROVED", fake.store));
+    expect(error).toBe(failure);
+    expect(error).not.toBeInstanceOf(HttpError);
+    expect(fake.transactionOptions).toHaveLength(1);
+    expect(fake.transactionOptions.every((o) => o.isolation === "Serializable")).toBe(true);
+    expect(fake.rows.get("r1")?.status).toBe("PENDING");
+    expect(fake.activity.status).toBe("OPEN");
+  });
 });
 
 describe("changeRequestStatus: concurrent approvals", () => {
