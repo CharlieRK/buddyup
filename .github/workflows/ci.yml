@@ -1,0 +1,186 @@
+# BuddyUp CI: the 8 stages required by P3 (issue #2).
+#
+#   1 install    npm ci (checks the lockfile, warms the npm cache)
+#   2 lint       eslint
+#   3 typecheck  next typegen + prisma generate + tsc
+#   4 test       vitest with coverage, fails below 70% lines, uploads the report
+#   5 build      next build (dummy env, no real secrets)
+#   6 e2e        Playwright desktop + mobile against a Postgres service container.
+#                Runs only when prisma/migrations and e2e/*.spec.ts both exist; otherwise the job
+#                is green but reports PENDING / OUTSTANDING in its summary. A pending e2e is not
+#                a passed e2e: don't make it a required check until it really runs.
+#   7 security   added in #19 (Gitleaks, npm audit, CodeQL). Intentionally not implemented here.
+#   8 preview    Vercel's GitHub integration posts this as a status check (issue #3, Haoran).
+#                No Vercel tokens live in this repository.
+#
+# Jobs do not share a filesystem, so every job checks out the code, installs Node and runs
+# `npm ci` itself. Generated types (Next route types, Prisma client) are rebuilt in each job that
+# needs them. Third-party actions are pinned to a major version tag.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Cancel superseded runs on PR branches, never a run on main.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  # Dummy values so `next build` and tests can run; they are not secrets and protect nothing.
+  AUTH_SECRET: ci-dummy-auth-secret-not-a-secret
+  DATABASE_URL: postgresql://ci:ci@localhost:5432/buddyup_ci
+
+jobs:
+  install:
+    name: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+  lint:
+    name: lint
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  typecheck:
+    name: typecheck
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # next typegen (LayoutProps, PageProps, RouteContext) + prisma generate + tsc --noEmit
+      - run: npm run typecheck
+
+  test:
+    name: test
+    needs: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The 70% line threshold lives in vitest.config.mts; this step fails when it is not met.
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-report
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  build:
+    name: build
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run build
+
+  e2e:
+    name: e2e
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: buddyup_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d buddyup_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      # hashFiles() is not allowed in a job-level `if`, so detect the state in a step and gate the
+      # remaining steps on it.
+      - name: Detect whether E2E can run
+        id: detect
+        run: |
+          migrations=0
+          specs=0
+          if [ -d prisma/migrations ] && [ -n "$(find prisma/migrations -mindepth 1 -print -quit)" ]; then migrations=1; fi
+          if [ -d e2e ] && [ -n "$(find e2e -name '*.spec.ts' -print -quit)" ]; then specs=1; fi
+          if [ "$migrations" = 0 ]; then
+            echo "state=pending" >> "$GITHUB_OUTPUT"
+            echo "::notice title=E2E pending::No prisma/migrations yet (issue #1). E2E did NOT run."
+            echo "### E2E: PENDING (not run)" >> "$GITHUB_STEP_SUMMARY"
+            echo "No \`prisma/migrations\` directory yet. This job is green only because nothing ran." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$specs" = 0 ]; then
+            echo "state=outstanding" >> "$GITHUB_OUTPUT"
+            echo "::warning title=E2E outstanding::Migrations exist but there are no e2e/*.spec.ts files. E2E did NOT run."
+            echo "### E2E: OUTSTANDING (not run)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Migrations exist but \`e2e/*.spec.ts\` does not. There is no E2E coverage yet." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "state=run" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.detect.outputs.state == 'run'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.detect.outputs.state == 'run'
+        run: npm ci
+      - if: steps.detect.outputs.state == 'run'
+        run: npx prisma generate
+      - if: steps.detect.outputs.state == 'run'
+        run: npx prisma migrate deploy
+      - if: steps.detect.outputs.state == 'run'
+        run: npx playwright install --with-deps chromium
+      - if: steps.detect.outputs.state == 'run'
+        run: npm run test:e2e -- --trace off
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && steps.detect.outputs.state == 'run' }}
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Stage 7 (security) is added in issue #19 (T11). Stage 8 (preview deploy) is Vercel's check.
