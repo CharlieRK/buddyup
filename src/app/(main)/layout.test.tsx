@@ -7,7 +7,11 @@ import { useToast } from "@/components/ui/Toast";
 vi.mock("next/navigation", () => ({ usePathname: () => "/explore" }));
 // The avatar is an async Server Component that reads the session; its own test covers it.
 vi.mock("@/components/layout/UserAvatarLink", () => ({
-  UserAvatarLink: () => <a href="/profile" aria-label="Your profile">HL</a>,
+  UserAvatarLink: () => (
+    <a href="/profile" aria-label="Your profile">
+      HL
+    </a>
+  ),
 }));
 
 // Next's generated LayoutProps requires `params`, even for a layout with no dynamic segment.
@@ -59,8 +63,6 @@ describe("(main) layout", () => {
     );
     const banner = screen.getByRole("banner");
     expect(within(banner).getByRole("navigation", { name: "Main" })).toBeInTheDocument();
-    expect(banner.compareDocumentPosition(screen.getByRole("main"))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(banner.compareDocumentPosition(screen.getByRole("main"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

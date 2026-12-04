@@ -31,10 +31,7 @@ describe("NavLinks", () => {
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(nav).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Explore" })).toHaveAttribute("href", "/explore");
-    expect(screen.getByRole("link", { name: "My activities" })).toHaveAttribute(
-      "href",
-      "/me/activities",
-    );
+    expect(screen.getByRole("link", { name: "My activities" })).toHaveAttribute("href", "/me/activities");
   });
 
   it("marks Explore as the current page on Explore and activity detail (#46 AC2)", () => {
@@ -45,10 +42,7 @@ describe("NavLinks", () => {
 
   it("marks My activities as the current page on My activities (#46 AC2)", () => {
     renderAt("/me/activities");
-    expect(screen.getByRole("link", { name: "My activities" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(screen.getByRole("link", { name: "My activities" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Explore" })).not.toHaveAttribute("aria-current");
   });
 

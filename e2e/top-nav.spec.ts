@@ -48,8 +48,6 @@ test.describe("top nav (#46)", () => {
     }
 
     await page.mouse.wheel(0, 2000);
-    await expect
-      .poll(async () => (await page.getByRole("banner").boundingBox())?.y)
-      .toBe(0);
+    await expect.poll(async () => (await page.getByRole("banner").boundingBox())?.y).toBe(0);
   });
 });

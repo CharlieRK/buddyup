@@ -5,7 +5,11 @@ import { TopNav } from "@/components/layout/TopNav";
 vi.mock("next/navigation", () => ({ usePathname: () => "/explore" }));
 // The real avatar is an async Server Component that reads the session; its own test covers it.
 vi.mock("@/components/layout/UserAvatarLink", () => ({
-  UserAvatarLink: () => <a href="/profile" aria-label="Your profile">HL</a>,
+  UserAvatarLink: () => (
+    <a href="/profile" aria-label="Your profile">
+      HL
+    </a>
+  ),
 }));
 
 describe("TopNav", () => {
@@ -28,10 +32,7 @@ describe("TopNav", () => {
     render(<TopNav />);
     const banner = within(screen.getByRole("banner"));
     expect(banner.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
-    expect(banner.getByRole("link", { name: "Create activity" })).toHaveAttribute(
-      "href",
-      "/activities/new",
-    );
+    expect(banner.getByRole("link", { name: "Create activity" })).toHaveAttribute("href", "/activities/new");
     expect(banner.getByRole("link", { name: "Your profile" })).toHaveAttribute("href", "/profile");
   });
 

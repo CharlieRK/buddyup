@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { NavLinks } from "@/components/layout/NavLinks";
 import { UserAvatarLink } from "@/components/layout/UserAvatarLink";
 
-const FOCUS =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 // One row on desktop. On a phone the links wrap to a second row of tabs (the mockup hides them,
 // which leaves no way to reach My activities), and Create activity shrinks to a "+" button.
