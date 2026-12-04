@@ -42,8 +42,50 @@ cp .env.example .env
 ```
 
 Fill in `.env` with values shared privately by your partner (never through GitHub or a public
-channel). `DATABASE_URL` exists once issue #1 (Neon) is done; `AUTH_SECRET` once #4/#5 start.
-Don't paste `.env` contents into Claude Code.
+channel). Don't paste `.env` contents into Claude Code.
+
+### Database (issue #1)
+
+We use three databases. They all use the same migrations:
+
+| Database | Where | Used by |
+|---|---|---|
+| Production | Neon project `Charlie-buddyup`, branch `production` | Vercel Production (see §8 "Deployment" once #3 is in) |
+| Dev | Neon branch `dev` (or a local Postgres) | your `.env` `DATABASE_URL`, `npm run dev`, E2E |
+| Test | Neon branch `test` (a database named e.g. `buddyup_test`, not the default `neondb`) or a local Postgres database | `TEST_DATABASE_URL`, real-database tests only |
+
+After pulling new migrations, apply them to your dev database:
+
+```bash
+npm run db:migrate
+```
+
+To change the schema, edit `prisma/schema.prisma` and run
+`npm run db:migrate -- --name <what-changed>`. Never edit a migration that is already on `main`.
+
+**Neon connection strings.** Neon gives each branch two hosts. Use the **pooled** one (its host
+name contains `-pooler`) for the running app, i.e. `DATABASE_URL` in Vercel and in `.env`: every
+Vercel instance opens its own small connection pool, and Neon's pooler keeps the total under the
+connection limit. Run migrations (`npm run db:migrate`, `prisma migrate deploy`) with the
+**direct** host (the same string without `-pooler`), because migrations need a session the pooler
+doesn't keep.
+
+The real-database tests (`src/**/*.integration.test.ts`) apply the migrations themselves and run
+only when `TEST_DATABASE_URL` is set. They delete every row, so use a throwaway database. They
+refuse to start unless the database name contains `test` as a word (e.g. `buddyup_test`, not
+`latest`) and it isn't the same database as `DATABASE_URL` or `DIRECT_DATABASE_URL` (a Neon pooled
+and direct host of one database count as the same):
+
+```bash
+TEST_DATABASE_URL="postgresql://..." npm test        # macOS / Linux
+```
+
+```powershell
+$env:TEST_DATABASE_URL="postgresql://..."; npm test  # Windows PowerShell
+```
+
+The app only talks to the database through `db` from `src/lib/db.ts`. Without `DATABASE_URL`
+the app still starts and builds, but the first database call fails with a clear error.
 
 ## 4. Check that everything works
 
