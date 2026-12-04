@@ -2,6 +2,11 @@
 
 Nov 16, 2026 · Haoran Lyu · Status: **agreed with partner (@Sijia711) on Nov 17; waiting for professor approval**
 
+> **Update, Dec 3:** the P3 deadline is **Dec 16** after all (#51). Sijia can't work after Dec 9,
+> so the web MVP and every required P3 item must be done by **Wed Dec 9**. Dec 10 – 13 is for
+> stretch scope (mobile app, live updates, chat), Dec 14 – 15 for polish, and we submit the
+> evening of **Tue Dec 15**. The timeline table below is updated; the Nov 17 note is history.
+>
 > **Update, Nov 17:** the P3 deadline moved from Dec 16 to **Dec 8**. The timeline below is
 > compressed to match.
 >
@@ -102,17 +107,19 @@ validation (+3) and Stryker mutation testing (+3).
 
 ## Timeline
 
-Two one-week sprints fit before the Dec 8 deadline, with the last three days kept for polish and
-deliverables. If Sprint 1 slips, the bonus triage agent is the first thing to cut.
+Sprint 2 runs to Dec 9, the last day both of us can work. After that come four days of stretch
+scope and two days of polish and deliverables before we submit on Dec 15. If Sprint 1 slips, the bonus triage agent is the first thing to cut.
 
 | Phase | Dates (2026) |
 |---|---|
 | Setup + Claude Code config | Nov 18 – Nov 20 |
 | Sprint 1: core flow | Nov 21 – Nov 28 |
-| Sprint 2: admin + agent | Nov 29 – Dec 4 |
+| Sprint 2: admin + agent (MVP and all required items done) | Nov 29 – Dec 9 |
 | Latest idea approval | Dec 1 |
-| Polish, blog, video | Dec 5 – Dec 7 |
-| **P3 due** | **Dec 8** |
+| Stretch scope (mobile app, live updates, chat) | Dec 10 – Dec 13 |
+| Polish, blog, video | Dec 14 – Dec 15 |
+| **Submit** | **Dec 15 (evening)** |
+| P3 due | Dec 16 |
 
 - **Setup:** `CLAUDE.md` with @imports, hooks, `.mcp.json`, Auth.js, Neon, Vercel, CI skeleton,
   new milestones.
@@ -146,7 +153,7 @@ Happy to swap any of these. This is a starting point.
 - [x] Do you want to build BuddyUp for P3? If you'd rather pitch something else, let's compare by
       Nov 18, 2026.
 - [x] Is the work split OK, or should we swap areas? (agreed as proposed)
-- [ ] Post the idea in Slack #projects for approval as soon as we agree. The hard deadline is one
+- [x] Post the idea in Slack #projects for approval as soon as we agree. The hard deadline is one
       week before the deadline, so no later than Dec 1, 2026 (was Dec 9 before the deadline moved).
 - [ ] Kick off Sprint 1 by Nov 20, 2026: reset milestones, add you as a collaborator with admin
       rights, and set up Claude Code on both machines.
