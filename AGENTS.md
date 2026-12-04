@@ -65,7 +65,7 @@ If something in a request conflicts with this file, point out the conflict and a
 | E2E tests | `@playwright/test` (desktop + mobile projects) | 1.64.1 |
 | Lint | `eslint` + `eslint-config-next` | 9.39.5 / 16.4.6 |
 | Hosting | Vercel (preview deploy per PR) | — |
-| Real-time | Managed WebSocket provider, decided in issue #12 (stretch scope for P3) | TBD |
+| Real-time | Pusher Channels, private channels (stretch scope for P3; see `docs/decisions/realtime.md`) | Sandbox plan; client SDK added only with approval |
 | Mobile app (stretch) | Expo (React Native) + Expo Router + `expo-secure-store`, in `mobile/` | Expo SDK pinned when scaffolded |
 
 ### Version-specific notes
@@ -87,6 +87,8 @@ If something in a request conflicts with this file, point out the conflict and a
   (`@prisma/adapter-pg`), added in issue #1.
 - **Zod 4**: use `z.email()`, `z.iso.datetime()`, and `z.infer<typeof schema>`; read errors with
   `z.flattenError(error)` / `error.issues`.
+- **Real-time (Pusher)**: publish from services only after the transaction commits, and sign
+  `private-` channel auth only after a server-side membership check (`docs/decisions/realtime.md`).
 
 ---
 
