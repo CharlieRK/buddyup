@@ -1,3 +1,6 @@
+import type { PrismaClient } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { isPrismaCode } from "@/lib/db-errors";
 // Mirrors the profile columns of the Prisma `User` model. passwordHash and role are deliberately
 // absent: profile code never needs them.
 export type ProfileRecord = {
@@ -26,23 +29,35 @@ export type ProfileStore = {
   updateProfile(id: string, data: ProfileUpdate): Promise<ProfileRecord | null>;
 };
 
-// TODO(#1): replace the body of getProfileStore() once lib/db.ts exists:
-//   import { db } from "@/lib/db";
-//   const select = { id: true, name: true, email: true, major: true, gradYear: true, interests: true, status: true } as const;
-//   const store: ProfileStore = {
-//     findProfile: (id) => db.user.findUnique({ where: { id }, select }),
-//     // One status-scoped statement, so a suspension can't land between a write and a re-read.
-//     updateProfile: async (id, data) => {
-//       try {
-//         return await db.user.update({ where: { id, status: "ACTIVE" }, data, select });
-//       } catch (error) {
-//         if (isPrismaCode(error, "P2025")) return null; // no ACTIVE row with that id
-//         throw error;
-//       }
-//     },
-//   };
-//   export function getProfileStore(): ProfileStore { return store; }
-// Until then it FAILS CLOSED: no in-memory profiles, the routes answer with a generic 500.
+const PROFILE_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  major: true,
+  gradYear: true,
+  interests: true,
+  status: true,
+} as const;
+
+export function createProfileStore(client: PrismaClient): ProfileStore {
+  return {
+    findProfile: async (id) => client.user.findUnique({ where: { id }, select: PROFILE_SELECT }),
+    // One status-scoped statement, so a suspension can't land between a write and a re-read.
+    updateProfile: async (id, data) => {
+      try {
+        return await client.user.update({ where: { id, status: "ACTIVE" }, data, select: PROFILE_SELECT });
+      } catch (error) {
+        if (isPrismaCode(error, "P2025")) return null;
+        throw error;
+      }
+    },
+  };
+}
+
+let store: ProfileStore | undefined;
+
+// Bound to lib/db (#1). Without DATABASE_URL the first query rejects, so callers still fail closed.
 export function getProfileStore(): ProfileStore {
-  throw new Error("Profile store is not configured: the database is not wired up yet (TODO #1).");
+  store ??= createProfileStore(db);
+  return store;
 }

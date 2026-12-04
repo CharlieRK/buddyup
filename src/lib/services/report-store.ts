@@ -1,3 +1,5 @@
+import type { PrismaClient } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
 export type ReportTargetType = "ACTIVITY" | "USER";
 export type ReportReason = "SPAM" | "HARASSMENT" | "UNSAFE" | "OTHER";
 export type ReportStatus = "OPEN" | "DISMISSED" | "ACTIONED";
@@ -44,25 +46,30 @@ export type ReportStore = {
   createReport(data: NewReport): Promise<ReportRecord>;
 };
 
-// Replace the body of getReportStore() with, once lib/db.ts exists:
-//   const client = db;
-//   const store: ReportStore = {
-//     findTarget: async (type, id) => {
-//       if (type === "ACTIVITY") {
-//         const row = await client.activity.findUnique({ where: { id }, select: { id: true, hostId: true } });
-//         return row ? { id: row.id, ownerId: row.hostId } : null;
-//       }
-//       const row = await client.user.findUnique({ where: { id }, select: { id: true } });
-//       return row ? { id: row.id, ownerId: row.id } : null;
-//     },
-//     findReport: (reporterId, targetType, targetId) =>
-//       client.report.findUnique({
-//         where: { reporterId_targetType_targetId: { reporterId, targetType, targetId } },
-//         select: { id: true },
-//       }),
-//     createReport: (data) => client.report.create({ data }), // P2002 propagates
-//   };
-//   export function getReportStore(): ReportStore { return store; }
+export function createReportStore(client: PrismaClient): ReportStore {
+  return {
+    findTarget: async (type, id) => {
+      if (type === "ACTIVITY") {
+        const row = await client.activity.findUnique({ where: { id }, select: { id: true, hostId: true } });
+        return row ? { id: row.id, ownerId: row.hostId } : null;
+      }
+      const row = await client.user.findUnique({ where: { id }, select: { id: true } });
+      return row ? { id: row.id, ownerId: row.id } : null;
+    },
+    findReport: async (reporterId, targetType, targetId) =>
+      client.report.findUnique({
+        where: { reporterId_targetType_targetId: { reporterId, targetType, targetId } },
+        select: { id: true },
+      }),
+    // A unique violation propagates as P2002; the service answers 409 ALREADY_REPORTED.
+    createReport: async (data) => client.report.create({ data }),
+  };
+}
+
+let store: ReportStore | undefined;
+
+// Bound to lib/db (#1). Without DATABASE_URL the first query rejects, so callers still fail closed.
 export function getReportStore(): ReportStore {
-  throw new Error("Report store is not configured: the database is not wired up yet (TODO #1).");
+  store ??= createReportStore(db);
+  return store;
 }
