@@ -421,12 +421,22 @@ classes (`bg-surface`, `text-muted`, `border-line`, ...). **Never hard-code hex 
 - [ ] `npm test`, `npx tsc --noEmit`, `npm run lint` pass; E2E covers the happy path for P0 stories
 - [ ] UI matches the mockup and the accessibility requirements above
 - [ ] API changes reflected in the OpenAPI spec
+- [ ] Security (Section 7): every new or changed route checks sign-in (401) and owner/host/admin
+      (403) on the server, and has a test for each
+- [ ] Every body and query is parsed with the shared Zod schema, with the Section 7 size limits
+- [ ] No secrets, tokens, passwords or full request bodies in code, logs, commits or PR text
+- [ ] No new dependency without asking; `npm audit` adds no new high or critical finding
+- [ ] Security review of the diff done (the `security-reviewer` sub-agent once #24 lands);
+      findings fixed, or filed as issues and listed in the PR
 - [ ] PR opened with `Closes #<issue>`, CI green, reviewed
 
 ---
 
 ## Changelog
 
+- **v3.3 — 2026-12-03**: Section 8 gets security items (#21): auth and role checks with tests,
+  Zod parsing with size limits, no secrets in logs or PRs, no unasked dependencies or new
+  high/critical audit findings, and a security review of every diff.
 - **v3.2 — 2026-12-03**: The P3 deadline is Dec 16, not Dec 8 (#51). Sprint 2 runs to Dec 9
   (Sijia is unavailable after that), stretch scope Dec 10–13, polish Dec 14–15, submit Dec 15.
 - **v3.1 — 2026-12-02**: Follow-ups from the PR #29 review and the dependency audit:
