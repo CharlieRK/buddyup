@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@/generated/prisma/client";
 export type ActivityStatus = "OPEN" | "FULL" | "CANCELLED" | "COMPLETED";
 export type RequestStatus = "PENDING" | "APPROVED" | "DECLINED" | "WITHDRAWN";
 
@@ -264,4 +265,10 @@ export type JoinRequestStore = {
 //   }
 export function getJoinRequestStore(): JoinRequestStore {
   throw new Error("Join request store is not configured: the database is not wired up yet (TODO #1).");
+}
+
+// TODO(#1): stub for the red tests; the binding replaces it.
+export function createJoinRequestStore(client: PrismaClient): JoinRequestStore {
+  void client;
+  throw new Error("not implemented");
 }

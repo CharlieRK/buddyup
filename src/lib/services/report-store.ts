@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@/generated/prisma/client";
 export type ReportTargetType = "ACTIVITY" | "USER";
 export type ReportReason = "SPAM" | "HARASSMENT" | "UNSAFE" | "OTHER";
 export type ReportStatus = "OPEN" | "DISMISSED" | "ACTIONED";
@@ -65,4 +66,10 @@ export type ReportStore = {
 //   export function getReportStore(): ReportStore { return store; }
 export function getReportStore(): ReportStore {
   throw new Error("Report store is not configured: the database is not wired up yet (TODO #1).");
+}
+
+// TODO(#1): stub for the red tests; the binding replaces it.
+export function createReportStore(client: PrismaClient): ReportStore {
+  void client;
+  throw new Error("not implemented");
 }

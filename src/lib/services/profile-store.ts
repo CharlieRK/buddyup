@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@/generated/prisma/client";
 // Mirrors the profile columns of the Prisma `User` model. passwordHash and role are deliberately
 // absent: profile code never needs them.
 export type ProfileRecord = {
@@ -45,4 +46,10 @@ export type ProfileStore = {
 // Until then it FAILS CLOSED: no in-memory profiles, the routes answer with a generic 500.
 export function getProfileStore(): ProfileStore {
   throw new Error("Profile store is not configured: the database is not wired up yet (TODO #1).");
+}
+
+// TODO(#1): stub for the red tests; the binding replaces it.
+export function createProfileStore(client: PrismaClient): ProfileStore {
+  void client;
+  throw new Error("not implemented");
 }

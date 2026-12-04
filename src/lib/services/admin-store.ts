@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@/generated/prisma/client";
 import type { ReportReason, ReportStatus, ReportTargetType } from "@/lib/services/report-store";
 
 export type ModerationReport = {
@@ -124,4 +125,10 @@ export type AdminStore = {
 // sign-in. The fakes in the unit tests emulate rollback and CAS but cannot prove isolation.
 export function getAdminStore(): AdminStore {
   throw new Error("Admin store is not configured: the database is not wired up yet (TODO #1).");
+}
+
+// TODO(#1): stub for the red tests; the binding replaces it.
+export function createAdminStore(client: PrismaClient): AdminStore {
+  void client;
+  throw new Error("not implemented");
 }
