@@ -1,3 +1,4 @@
+import { HttpError } from "@/lib/api/http-error";
 import { db } from "@/lib/db";
 import type { CategoryValue } from "@/lib/constants/categories";
 import { campusDayEnd } from "@/lib/time/campus-time";
@@ -106,4 +107,73 @@ export async function listUpcomingActivities({
               : null,
     };
   });
+}
+
+export type ActivityDetail = {
+  id: string;
+  title: string;
+  category: CategoryValue;
+  description: string;
+  startTime: Date;
+  location: string;
+  capacity: number;
+  status: "OPEN" | "FULL" | "CANCELLED" | "COMPLETED";
+  /** Public profile fields only; never email, role or account status. */
+  host: { id: string; name: string; major: string | null; gradYear: number | null };
+  /** The host first, then approved members by approval order. */
+  members: { id: string; name: string }[];
+  memberCount: number;
+  spotsLeft: number;
+  /** Pending requests, for the host's "Manage requests (N)"; null for everyone else. */
+  pendingCount: number | null;
+};
+
+// cuid()s and test ids; anything else can't be an activity, so it's a 404 without a query.
+const ACTIVITY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+function activityNotFound(): HttpError {
+  return new HttpError(404, "NOT_FOUND", "That activity doesn't exist.");
+}
+
+export async function getActivityDetail(viewerId: string, id: string): Promise<ActivityDetail> {
+  if (!ACTIVITY_ID_PATTERN.test(id)) throw activityNotFound();
+
+  const row = await db.activity.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      category: true,
+      description: true,
+      startTime: true,
+      location: true,
+      capacity: true,
+      status: true,
+      host: { select: { id: true, name: true, major: true, gradYear: true } },
+      joinRequests: {
+        where: { status: "APPROVED" },
+        orderBy: { createdAt: "asc" },
+        select: { user: { select: { id: true, name: true } } },
+      },
+      _count: { select: { joinRequests: { where: { status: "PENDING" } } } },
+    },
+  });
+  if (!row) throw activityNotFound();
+
+  const members = [{ id: row.host.id, name: row.host.name }, ...row.joinRequests.map((request) => request.user)];
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    description: row.description,
+    startTime: row.startTime,
+    location: row.location,
+    capacity: row.capacity,
+    status: row.status,
+    host: row.host,
+    members,
+    memberCount: members.length,
+    spotsLeft: Math.max(0, row.capacity - members.length),
+    pendingCount: row.host.id === viewerId ? row._count.joinRequests : null,
+  };
 }
