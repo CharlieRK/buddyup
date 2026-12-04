@@ -32,7 +32,12 @@ const post = (payload: unknown, raw = false) =>
 describe("POST /api/v1/activities", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(requireUser).mockResolvedValue({ id: "host-1", name: "Host", email: "host@northeastern.edu", role: "USER" });
+    vi.mocked(requireUser).mockResolvedValue({
+      id: "host-1",
+      name: "Host",
+      email: "host@northeastern.edu",
+      role: "USER",
+    });
     vi.mocked(db.activity.create).mockImplementation((async ({ data }: { data: Record<string, unknown> }) => ({
       id: "act-1",
       status: "OPEN",

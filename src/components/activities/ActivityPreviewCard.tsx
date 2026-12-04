@@ -21,13 +21,7 @@ const TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
-export function ActivityPreviewCard({
-  category,
-  title,
-  startTime,
-  location,
-  capacity,
-}: ActivityPreviewCardProps) {
+export function ActivityPreviewCard({ category, title, startTime, location, capacity }: ActivityPreviewCardProps) {
   const captionId = useId();
   const { label, color } = CATEGORIES[category];
   const spotsLeft = capacity - HOST_SEATS;

@@ -33,9 +33,7 @@ function failure(values: ActivityFormValues) {
 
 describe("combineDateAndTime", () => {
   it("combines the local date and time into one Date (US-04 AC1)", () => {
-    expect(combineDateAndTime("2030-01-05", "18:00")?.getTime()).toBe(
-      new Date(2030, 0, 5, 18, 0).getTime(),
-    );
+    expect(combineDateAndTime("2030-01-05", "18:00")?.getTime()).toBe(new Date(2030, 0, 5, 18, 0).getTime());
   });
 
   it("returns null when the date or time is missing (US-04 AC3)", () => {

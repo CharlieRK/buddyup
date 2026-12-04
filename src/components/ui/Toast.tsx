@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 const HIDE_AFTER_MS = 2500;
 
@@ -47,9 +38,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-7 z-20 flex justify-center px-4"
       >
-        {message ? (
-          <p className="rounded-[14px] bg-ink px-5 py-3 text-bg">{message}</p>
-        ) : null}
+        {message ? <p className="rounded-[14px] bg-ink px-5 py-3 text-bg">{message}</p> : null}
       </div>
     </ToastContext.Provider>
   );

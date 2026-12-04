@@ -101,12 +101,8 @@ describe("CreateActivityForm", () => {
     const user = renderForm();
     await post(user);
 
-    expect(screen.getByRole("textbox", { name: "What are you doing?" })).toHaveAccessibleDescription(
-      "Add a title.",
-    );
-    expect(screen.getByRole("textbox", { name: "Where" })).toHaveAccessibleDescription(
-      "Add where you'll meet.",
-    );
+    expect(screen.getByRole("textbox", { name: "What are you doing?" })).toHaveAccessibleDescription("Add a title.");
+    expect(screen.getByRole("textbox", { name: "Where" })).toHaveAccessibleDescription("Add where you'll meet.");
     // The time has a default (18:00), so only the empty date is wrong and only Date is flagged.
     expect(screen.getByLabelText("Date")).toHaveAccessibleDescription("Pick a date.");
     expect(screen.getByLabelText("Date")).toHaveAttribute("aria-invalid", "true");
@@ -142,9 +138,7 @@ describe("CreateActivityForm", () => {
     await user.type(screen.getByRole("textbox", { name: "What are you doing?" }), "Ramen run");
     await user.type(screen.getByRole("textbox", { name: "Where" }), "Huntington Ave");
     await user.type(screen.getByLabelText("Date"), localDate(30));
-    await user.click(
-      within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name: "Food" }),
-    );
+    await user.click(within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name: "Food" }));
 
     expect(within(previewCard()).getByText("Ramen run")).toBeInTheDocument();
     expect(within(previewCard()).getByText("Huntington Ave")).toBeInTheDocument();
@@ -229,9 +223,7 @@ describe("CreateActivityForm", () => {
   });
 
   it("tells a signed-out user to sign in (not signed in → 401)", async () => {
-    fetchMock.mockResolvedValue(
-      json(401, { error: { code: "UNAUTHENTICATED", message: "Sign in to continue." } }),
-    );
+    fetchMock.mockResolvedValue(json(401, { error: { code: "UNAUTHENTICATED", message: "Sign in to continue." } }));
     const user = renderForm();
     await fillValid(user);
     await post(user);

@@ -12,21 +12,14 @@ export type ActivityFormValues = {
   capacity: number;
 };
 
-export type ActivityFormField =
-  | "category"
-  | "title"
-  | "description"
-  | "startTime"
-  | "location"
-  | "capacity";
+export type ActivityFormField = "category" | "title" | "description" | "startTime" | "location" | "capacity";
 
 // "date" and "time" are form-only: the API only knows startTime, but the form has two inputs and
 // a missing one must be flagged on its own input, not on its neighbour.
 export type ActivityFormErrors = Partial<Record<ActivityFormField | "date" | "time", string>>;
 
 export type ActivityFormResult =
-  | { success: true; data: CreateActivityInput }
-  | { success: false; errors: ActivityFormErrors };
+  { success: true; data: CreateActivityInput } | { success: false; errors: ActivityFormErrors };
 
 const FORM_FIELDS: readonly ActivityFormField[] = [
   "category",
@@ -75,9 +68,7 @@ function placeStartTimeError(values: ActivityFormValues, errors: ActivityFormErr
 }
 
 // Keeps the first message of each field the form knows about.
-export function apiFieldsToFormErrors(
-  fields: Record<string, string[] | undefined> | undefined,
-): ActivityFormErrors {
+export function apiFieldsToFormErrors(fields: Record<string, string[] | undefined> | undefined): ActivityFormErrors {
   const errors: ActivityFormErrors = {};
   if (!fields) return errors;
   for (const field of FORM_FIELDS) {

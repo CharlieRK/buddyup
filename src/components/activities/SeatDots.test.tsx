@@ -18,11 +18,6 @@ describe("SeatDots", () => {
   it("shows the viewer's own seat first, in its own state (US-04 AC5)", () => {
     render(<SeatDots total={4} taken={1} mine />);
     const seats = Array.from(screen.getByRole("img", { name: "1 of 4 spots taken" }).children);
-    expect(seats.map((seat) => seat.getAttribute("data-seat"))).toEqual([
-      "mine",
-      "open",
-      "open",
-      "open",
-    ]);
+    expect(seats.map((seat) => seat.getAttribute("data-seat"))).toEqual(["mine", "open", "open", "open"]);
   });
 });

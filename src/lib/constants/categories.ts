@@ -1,12 +1,4 @@
-export const CATEGORY_VALUES = [
-  "SPORTS",
-  "STUDY",
-  "FOOD",
-  "ARTS_CULTURE",
-  "OUTDOORS",
-  "GAMING",
-  "OTHER",
-] as const;
+export const CATEGORY_VALUES = ["SPORTS", "STUDY", "FOOD", "ARTS_CULTURE", "OUTDOORS", "GAMING", "OTHER"] as const;
 
 export type CategoryValue = (typeof CATEGORY_VALUES)[number];
 

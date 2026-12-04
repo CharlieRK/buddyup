@@ -47,13 +47,8 @@ test.describe("create activity page (US-04)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Create activity" })).toBeVisible();
     const categories = page.getByRole("group", { name: "Category" });
     await expect(categories.getByRole("button")).toHaveCount(7);
-    await expect(categories.getByRole("button", { name: "Sports" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(page.getByRole("region", { name: "Preview of your card" })).toContainText(
-      "3 spots left",
-    );
+    await expect(categories.getByRole("button", { name: "Sports" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("region", { name: "Preview of your card" })).toContainText("3 spots left");
     await expect(page.getByRole("button", { name: "Post activity" })).toBeVisible();
   });
 
@@ -75,9 +70,7 @@ test.describe("create activity page (US-04)", () => {
     await expect(page.getByRole("textbox", { name: "What are you doing?" })).toHaveAccessibleDescription(
       "Add a title.",
     );
-    await expect(page.getByRole("textbox", { name: "Where" })).toHaveAccessibleDescription(
-      "Add where you'll meet.",
-    );
+    await expect(page.getByRole("textbox", { name: "Where" })).toHaveAccessibleDescription("Add where you'll meet.");
     // The time keeps its 18:00 default, so only Date is flagged (found by the Playwright MCP check).
     await expect(page.getByLabel("Date")).toHaveAccessibleDescription("Pick a date.");
     await expect(page.getByLabel("Date")).toHaveAttribute("aria-invalid", "true");
@@ -94,9 +87,7 @@ test.describe("create activity page (US-04)", () => {
     await expect(page).toHaveURL(/\/activities\/new$/);
   });
 
-  test("keeps capacity between 2 and 20 and previews spots left (US-04 AC1, AC5)", async ({
-    page,
-  }) => {
+  test("keeps capacity between 2 and 20 and previews spots left (US-04 AC1, AC5)", async ({ page }) => {
     const decrease = page.getByRole("button", { name: "Decrease capacity" });
     const increase = page.getByRole("button", { name: "Increase capacity" });
     const preview = page.getByRole("region", { name: "Preview of your card" });
@@ -114,10 +105,7 @@ test.describe("create activity page (US-04)", () => {
   test("updates the preview as the host types (US-04 AC1)", async ({ page }) => {
     await page.getByRole("textbox", { name: "What are you doing?" }).fill("Ramen run");
     await page.getByRole("textbox", { name: "Where" }).fill("Huntington Ave");
-    await page
-      .getByRole("group", { name: "Category" })
-      .getByRole("button", { name: "Food" })
-      .click();
+    await page.getByRole("group", { name: "Category" }).getByRole("button", { name: "Food" }).click();
     const preview = page.getByRole("region", { name: "Preview of your card" });
     await expect(preview).toContainText("Ramen run");
     await expect(preview).toContainText("Huntington Ave");
