@@ -60,6 +60,20 @@
   --font-heading: var(--font-heading);
 }
 
+/* Landing seat grid (#54): seats pop in one by one. */
+@theme {
+  --animate-seat-fill: seat-fill 0.4s ease-out both;
+
+  @keyframes seat-fill {
+    from {
+      transform: scale(0);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--ink);

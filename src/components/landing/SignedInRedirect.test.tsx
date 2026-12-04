@@ -9,6 +9,8 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: vi.fn() }));
+// connection() only works inside a real request.
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
 describe("SignedInRedirect", () => {
   beforeEach(() => {
