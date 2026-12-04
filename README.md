@@ -1,5 +1,7 @@
 # BuddyUp
 
+[![CI](https://github.com/CharlieRK/buddyup/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CharlieRK/buddyup/actions/workflows/ci.yml)
+
 BuddyUp is a campus-only app for Northeastern students. Students post small activities, such as
 pickup games, study sessions or food runs, and other students ask to join. The host approves
 requests until the activity is full.
