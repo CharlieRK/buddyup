@@ -1,8 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import MainLayout from "@/app/(main)/layout";
 import { useToast } from "@/components/ui/Toast";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/explore" }));
+// The avatar is an async Server Component that reads the session; its own test covers it.
+vi.mock("@/components/layout/UserAvatarLink", () => ({
+  UserAvatarLink: () => (
+    <a href="/profile" aria-label="Your profile">
+      HL
+    </a>
+  ),
+}));
 
 // Next's generated LayoutProps requires `params`, even for a layout with no dynamic segment.
 const params = Promise.resolve({});
@@ -44,13 +54,15 @@ describe("(main) layout", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Activity posted");
   });
 
-  it("renders no header: TopNav has no issue yet (scope)", () => {
+  // This test used to assert there was no header, because TopNav had no issue yet. #46 is that issue.
+  it("renders the TopNav above the page (#46 AC1)", () => {
     render(
       <MainLayout params={params}>
-        <p>Page</p>
+        <main>Page</main>
       </MainLayout>,
     );
-    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    const banner = screen.getByRole("banner");
+    expect(within(banner).getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(banner.compareDocumentPosition(screen.getByRole("main"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
