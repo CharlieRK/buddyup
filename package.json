@@ -17,6 +17,7 @@
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "test:hooks": "node --test \".claude/hooks/*.test.mjs\"",
     "db:seed": "prisma db seed"
   },
   "dependencies": {
