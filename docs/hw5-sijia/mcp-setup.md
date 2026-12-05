@@ -25,7 +25,11 @@ the repo changes. Both servers point to GitHub's hosted MCP endpoint, so no loca
   The single quotes in the command below are what keep the shell from expanding it into the config file.
 - I never printed, opened or committed the token. To check that it was set I only ran
   `[ -n "$GITHUB_PAT" ] && echo set`, which printed `GITHUB_PAT: set (value not shown)`.
-- Without the variable, the connection fails (shown under "Connection verification").
+- Without the variable, the connection fails. See "Connection verification" and "Troubleshooting".
+- **What I actually used as the token:** the GitHub CLI's own OAuth token, `export GITHUB_PAT="$(gh auth token)"`.
+  `gh auth status` shows it as `gho_****` (masked by `gh`) with the scopes `gist`, `read:org`, `repo`, `workflow`.
+  That's more access than a read-only review needs, because `repo` also allows writes. A fine-grained PAT that is
+  read-only on `CharlieRK/buddyup` would be the safer choice; see "Limitations".
 
 ## Setup commands (run 2026-12-04, real output)
 
@@ -92,12 +96,63 @@ github-sijia:
 
 In a session: the headless demo's init event lists `{"name": "github-sijia", "status": "connected", "source": "local"}`
 with 36 tools. The first real call, `mcp__github-sijia__get_me`, returned `"login":"Sijia711"`. In the interactive
-session, `/mcp` lists the server (screenshot to add: see the README).
+session started after `export GITHUB_PAT=...`, `/mcp` shows `github-sijia` as connected and authenticated, with 44 tools, 4 resources and 2 prompts (`screenshots/05-mcp-tools.png`). The headless init event counted 36 `mcp__github-sijia__*` tools. I'm reporting both numbers as observed.
+
+## Troubleshooting: new Terminal, no `GITHUB_PAT` (real, screenshot `04-mcp-connected.png`)
+
+The setup above ran in a shell where `GITHUB_PAT` was already set. When I opened a **new Terminal window** to take
+the screenshots, the variable wasn't there, because it isn't in my shell profile. Both GitHub servers then failed.
+What happened, in order:
+
+```
+$ [ -n "$GITHUB_PAT" ] && echo "GITHUB_PAT is set" || echo "GITHUB_PAT is missing"
+GITHUB_PAT is missing
+
+$ env -u ANTHROPIC_API_KEY claude mcp list
+github: https://api.githubcopilot.com/mcp/ (HTTP) - ✘ Failed to connect - HTTP 400: Error POSTing to endpoint:
+        bad request: Authorization header is badly formatted
+playwright: npx -y @playwright/mcp@0.0.86 --isolated - ✔ Connected
+github-sijia: https://api.githubcopilot.com/mcp/ (HTTP) - ✘ Failed to connect - HTTP 400: ... badly formatted
+
+MCP config diagnostics ⚠
+[Has warnings] Project config (shared via .mcp.json)
+  └ [Warning] [github] mcpServers.github: Missing environment variables: GITHUB_PAT
+[Has warnings] Local config (private to you in this project)
+  Location: /Users/sijiachen/.claude.json [project: /Users/sijiachen/buddyup]
+  └ [Warning] [github-sijia] mcpServers.github-sijia: Missing environment variables: GITHUB_PAT
+
+$ gh auth status
+github.com
+  ✓ Logged in to github.com account Sijia711 (keyring)
+  - Token: gho_************************************
+  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'
+
+$ export GITHUB_PAT="$(gh auth token)"
+$ env -u ANTHROPIC_API_KEY claude mcp list
+github: https://api.githubcopilot.com/mcp/ (HTTP) - ✔ Connected
+playwright: npx -y @playwright/mcp@0.0.86 --isolated - ✔ Connected
+github-sijia: https://api.githubcopilot.com/mcp/ (HTTP) - ✔ Connected
+```
+
+What I learned:
+
+- **The HTTP 400 means "token missing", not "bad token".** With `${GITHUB_PAT}` empty, the header becomes
+  `Authorization: Bearer ` and GitHub rejects its format. The `MCP config diagnostics` block below the list names the
+  real cause: `Missing environment variables: GITHUB_PAT`.
+- **The fix is per shell.** `export GITHUB_PAT="$(gh auth token)"` reuses the token `gh` already keeps in the macOS
+  keyring, so no new token is copied or pasted anywhere, and the value never appears on screen. It lasts only for that
+  Terminal window. To make it permanent you'd add the same line to `~/.zshrc` (I didn't).
+- **Claude Code must start after the export.** `/mcp` in a session started from that Terminal then showed
+  `github-sijia` as `✔ connected`, `✔ authenticated`, 44 tools · 4 resources · 2 prompts (`05-mcp-tools.png`).
+- One of my earlier screenshot sessions (`02-skill-v2-execution.png`) was started before the fix. Its review notes
+  "the github MCP servers failed to connect this session, so everything above came from gh and git". That's the
+  same problem, and the skill ran fine without MCP, because v2 uses `gh`/`git`.
 
 ## Reproduction steps
 
-1. Create a GitHub PAT that can read `CharlieRK/buddyup` (contents, pull requests, issues, checks). Export it in your
-   shell profile as `GITHUB_PAT`. Don't paste it into Claude or into any file in the repo.
+1. Put a token in `GITHUB_PAT` in the shell that will start Claude Code. Either reuse the GitHub CLI's token,
+   `export GITHUB_PAT="$(gh auth token)"` (what I did; needs `gh auth login` first), or use a fine-grained PAT that can
+   read `CharlieRK/buddyup` (contents, pull requests, issues, checks). Don't paste it into Claude or into any repo file.
 2. From the repo (or one of its worktrees), run the `claude mcp add` command above.
 3. Check it with `claude mcp get github-sijia` → `✔ Connected`.
 4. Start a **new** Claude Code session. Servers are loaded when a session starts, so a server added during a session
@@ -131,15 +186,18 @@ session, `/mcp` lists the server (screenshot to add: see the README).
 2. **The local scope is keyed to the main repo path.** I ran `claude mcp add` in the worktree `buddyup-hw5-sijia`, but
    Claude Code saved it under `[project: /Users/sijiachen/buddyup]`, because worktrees share the main repo's project
    entry. It works in both places, but it's not as separate as the worktree is.
-3. **Auth and billing friction.** A missing `GITHUB_PAT` gives a vague `HTTP 400 … badly formatted` error, not "token
-   missing". Separately, the shell's `ANTHROPIC_API_KEY` had no credit, and while it's set Claude Code also disables
+3. **Token scope is broader than needed.** The token I used (`gh auth token`) has `repo` and `workflow` scopes, so
+   the server *could* write. Safety came from `--disallowedTools` and the prompt, not from the token. A read-only
+   fine-grained PAT would make writes impossible.
+4. **Auth and billing friction.** A missing `GITHUB_PAT` gives a vague `HTTP 400 … badly formatted` error. Only the diagnostics block under
+   `claude mcp list` says "Missing environment variables". Separately, the shell's `ANTHROPIC_API_KEY` had no credit, and while it's set Claude Code also disables
    claude.ai connectors (`⚠ claude.ai connectors are disabled …`). Headless runs needed `env -u ANTHROPIC_API_KEY`.
-4. **No CI logs.** The `actions` toolset isn't enabled, so the review could see that the `e2e` check passed but not
+5. **No CI logs.** The `actions` toolset isn't enabled, so the review could see that the `e2e` check passed but not
    whether `top-nav.spec.ts` ran or was skipped. It said so under "Not checked".
-5. **Big payloads.** `get_files` (20 KB) and `get_diff` (22 KB) return whole patches. A larger PR would use a lot of
+6. **Big payloads.** `get_files` (20 KB) and `get_diff` (22 KB) return whole patches. A larger PR would use a lot of
    context. Paging (`perPage`) helps for files, but not for the diff.
-6. **No open PR to try writes on.** All 25 BuddyUp PRs were merged when I ran this, so the demo is a retrospective
+7. **No open PR to try writes on.** All 25 BuddyUp PRs were merged when I ran this, so the demo is a retrospective
    review. The pending-review / inline-comment flow wasn't exercised. It's also not something I'd do on a teammate's PR
    without asking.
-7. **MCP doesn't replace running code.** It can't run tests or open the app. Test evidence still comes from CI
+8. **MCP doesn't replace running code.** It can't run tests or open the app. Test evidence still comes from CI
    (or, for UI, the Playwright MCP server).

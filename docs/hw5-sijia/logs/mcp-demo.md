@@ -354,3 +354,12 @@ Result: success, 12 turns, 56 s, $0.66, 0 permission denials.
 | 1. 68px test is a substring match, `TopNav.test.tsx:22` | Line 22 `expect(banner.innerHTML).toContain("h-[68px]");`; `TopNav.tsx:32` has `h-14 … sm:h-[68px]` | Yes |
 | 2. AC6 label on the signed-out test, `UserAvatarLink.test.tsx:27` | `it("renders nothing when nobody is signed in (#46 AC6)", …)` | Yes |
 | CI 11/11 success | Same as call A2 from my own session | Yes |
+
+## C. The same workflow again, interactively (screenshot `06-mcp-execution.png`)
+
+After the troubleshooting step in [`../mcp-setup.md`](../mcp-setup.md#troubleshooting-new-terminal-no-github_pat-real-screenshot-04-mcp-connectedpng)
+(`export GITHUB_PAT="$(gh auth token)"`), I asked an interactive session in a new Terminal for an MCP-only review of
+#49 (2026-12-05 00:15 UTC). The session made 7 `pull_request_read` calls (get, get_files, get_check_runs, get_status,
+get_commits, get_reviews, get_comments), 1 `issue_read`, and **0 Bash calls**. It found 8 problems with `path:line`.
+I checked 8 line references with git: 7 were exact and one was off by one line (`TopNav.tsx:41` → 42). Tool list,
+rendered output and checks: [`interactive-runs.md`](interactive-runs.md).

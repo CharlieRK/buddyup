@@ -1,6 +1,6 @@
 # HW5 retrospective: `/review-pr` and the GitHub MCP server
 
-Sijia Chen · CS6983 AI Coding · Project: BuddyUp · Draft, 2026-12-04
+Sijia Chen · CS6983 AI Coding · Project: BuddyUp · 2026-12-04
 
 ## 1. How did the custom skill change my workflow? What became easier?
 
@@ -27,7 +27,10 @@ used a shell variable. v2 fixed each of these, and the run on PR #47 showed it: 
 "retrospective" verdict, every finding with a line number, and no refused commands. All four of its findings were
 correct when I checked them.
 
-It wasn't perfect. v2 was slower and cost more ($0.88 vs. $0.61). The severity table still left room for judgment
+It wasn't perfect. When I ran `/review-pr 47` a second time, interactively, for a screenshot, the structure was the
+same, but the findings were not: it found two new real problems and missed one from the first run, and one line
+number was 3 lines off. The skill makes the *shape* of a review reliable, not every finding. v2 was also slower and
+cost more ($0.88 vs. $0.61). The severity table still left room for judgment
 ("E2E skipped in CI" came out as Should-fix, not Blocking). And I couldn't test the stacked-PR path, because every
 PR was already merged.
 
@@ -52,7 +55,11 @@ earlier approval was dismissed by a rebase, and the re-approval came 1.5 minutes
 So MCP gave me a **reviewer that has no shell**. It can only use the tools I allow, and I can switch off each write
 tool by name. It also reads code at a fixed SHA, so the "wrong branch" problem from v1 goes away.
 
-The limits were real too. A server added during a session only shows up in a new session. A missing token gives a
+The limits were real too. When I opened a new Terminal for the screenshots, both GitHub servers failed with
+`HTTP 400 … Authorization header is badly formatted`. The real cause was simply that `GITHUB_PAT` wasn't set in that
+shell. `export GITHUB_PAT="$(gh auth token)"` fixed it, but the token `gh` gives has write scopes, so read-only
+safety came from my tool settings, not from the token. A server added during a session only shows up in a new
+session. A missing token gives a
 vague `HTTP 400` error. Without the `actions` toolset there are no CI logs, so the review couldn't tell whether a
 specific E2E spec had run.
 

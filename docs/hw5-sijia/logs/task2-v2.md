@@ -525,3 +525,13 @@ All 4 findings and both facts I checked were correct, and every finding came wit
 5. **Some things are still not checked:** the mockup and screenshots, whether the code runs against a real database, and
    accessibility in a browser. The review lists these under "Not checked". The Playwright MCP could cover them in a
    later version.
+
+## Repeat run (interactive, screenshot `02-skill-v2-execution.png`)
+
+I ran `/review-pr 47` again in an interactive session (2026-12-05 00:05 UTC, 1m 26s) for the screenshot. The v2
+behavior held: retrospective mode, facts, findings with severity and `path:line`, "Pre-existing" and "Not checked",
+and nothing posted. The findings were **not identical** to the headless run. It added two correct Should-fix
+items: the OpenAPI spec isn't in this PR, and the count is wrong above 50 activities (`ExploreContent.tsx:25`,
+`activities.ts:66`). It also put one line number 3 lines off (`ActivityCard.tsx:49`; the real line is 46). Details in
+[`interactive-runs.md`](interactive-runs.md). Lesson: the skill fixes the *structure* of the review, but which
+findings come up still varies from run to run.

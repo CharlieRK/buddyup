@@ -15,7 +15,9 @@ Branch: `chore/hw5-sijia-review-pr-skill` (from `main@85bac92`). This is separat
 | 2. MCP (35%) | GitHub MCP setup, auth, verification, reproduction, what it enables, limitations | [`mcp-setup.md`](mcp-setup.md) |
 | | Complete PR review through MCP tools (PR #49, Bash disabled) | [`logs/mcp-demo.md`](logs/mcp-demo.md), raw [`logs/raw/mcp-demo.jsonl`](logs/raw/mcp-demo.jsonl) |
 | 3. Retrospective (15%) | Draft for my final edit | [`retrospective.md`](retrospective.md) |
-| — | Screenshots | [`screenshots/`](screenshots/) (see the list below) |
+| | Interactive runs shown in screenshots 02 and 06 | [`logs/interactive-runs.md`](logs/interactive-runs.md) |
+| — | Screenshots (6) | [`screenshots/`](screenshots/), described below |
+| — | PDF report | [`HW5-BuddyUp-Sijia-Chen.pdf`](HW5-BuddyUp-Sijia-Chen.pdf) |
 
 ## The skill in one paragraph
 
@@ -47,19 +49,19 @@ It never posts, approves or merges. The frontmatter has `name`, `description`, `
   has no credit. Transcript: [`logs/raw/task1-v1-attempt0-billing.jsonl`](logs/raw/task1-v1-attempt0-billing.jsonl).
   The later runs used `env -u ANTHROPIC_API_KEY`, which makes the child process use my Claude login.
 
-## Screenshots (to add by hand)
+## Screenshots
 
-These need my own terminal and browser, so they're not in the repo yet. File names to use in `screenshots/`:
+All six were taken by me in my own terminal on 2026-12-04 (PST). For the two that show new runs, the session's real
+tool calls are listed in [`logs/interactive-runs.md`](logs/interactive-runs.md).
 
-| File | What to capture | How |
-|---|---|---|
-| `01-skill-listed.png` | `/review-pr` in the slash-command menu with its description | `cd ~/buddyup-hw5-sijia && claude`, then type `/review` |
-| `02-skill-commits.png` | v1 and v2 commits | `git log --oneline -6` in the worktree |
-| `03-v1-v2-diff.png` | The v1 → v2 diff | `git diff 5e46cb3 d97221a -- .claude/skills/review-pr/SKILL.md` (or the GitHub compare view after pushing) |
-| `04-task2-review.png` | The v2 review output for #47 | Interactive: `/review-pr 47` in the worktree session |
-| `05-mcp-list.png` | `github-sijia ✔ Connected` | `claude mcp list` |
-| `06-mcp-panel.png` | `/mcp` showing `github-sijia` and its tools | In a new Claude Code session: `/mcp` |
-| `07-mcp-review.png` | MCP tool calls in a session | In that session, ask: "Using only github-sijia MCP tools, show the check runs and commits of PR #49" |
+| File | Shows |
+|---|---|
+| [`01-skill-listed.png`](screenshots/01-skill-listed.png) | Claude Code v2.1.337 in `~/buddyup-hw5-sijia`: typing `/review` lists **`/review-pr`** with its v2 description, next to the existing `/create-pr` |
+| [`02-skill-v2-execution.png`](screenshots/02-skill-v2-execution.png) | End of an interactive **`/review-pr 47`** run (v2): AC → test table, C.L.E.A.R. sections, 5 findings with severity and `path:line`, "Pre-existing", "Not checked", "Nothing was posted to GitHub" (1m 26s) |
+| [`03-skill-v1-v2-diff.png`](screenshots/03-skill-v1-v2-diff.png) | `git diff 5e46cb3 d97221a -- .claude/skills/review-pr/SKILL.md`: the new description and `allowed-tools`, `v1 → v2`, the new "Shell rules" section |
+| [`04-mcp-connected.png`](screenshots/04-mcp-connected.png) | Troubleshooting in a new Terminal: `GITHUB_PAT is missing` → both GitHub servers `✘ Failed to connect` (HTTP 400) plus "Missing environment variables: GITHUB_PAT" → `gh auth status` (token masked by gh) → `export GITHUB_PAT="$(gh auth token)"` → `github` and `github-sijia` **✔ Connected** |
+| [`05-mcp-tools.png`](screenshots/05-mcp-tools.png) | `/mcp` → `github-sijia`: connected, authenticated, config in `~/.claude.json [project: /Users/sijiachen/buddyup]`, 44 tools · 4 resources · 2 prompts |
+| [`06-mcp-execution.png`](screenshots/06-mcp-execution.png) | End of an interactive **MCP-only review of #49**: reviews and TDD history from MCP, 8 findings with `path:line`, "What's done well", summary (57s). That session made 9 `mcp__github-sijia__*`/`ToolSearch` calls and 0 Bash calls |
 
 ## Rubric checklist
 
@@ -79,14 +81,16 @@ These need my own terminal and browser, so they're not in the repo yet. File nam
 | Read-only: nothing posted, approved or merged | ✅ | `--disallowedTools`; `permission_denials` in raw logs; no GitHub writes |
 | **Part 2** MCP server configured with `claude mcp add` | ✅ | `mcp-setup.md` "Setup commands" (`github-sijia`, local scope) |
 | Shared config not overwritten | ✅ | `.mcp.json` unchanged; local scope only |
-| Connection verified | ✅ | `claude mcp get` / `list` ✔ Connected; init event `github-sijia connected`; `get_me` → `Sijia711` |
+| Connection verified | ✅ | `claude mcp get` / `list` ✔ Connected; init event `github-sijia connected`; `get_me` → `Sijia711`; screenshots 04, 05 |
+| Troubleshooting documented | ✅ | `mcp-setup.md` "Troubleshooting" (missing `GITHUB_PAT` → `gh auth token`), screenshot 04 |
 | Authentication requirements documented | ✅ | `mcp-setup.md` "Authentication requirements" + negative check |
 | Reproduction steps | ✅ | `mcp-setup.md` "Reproduction steps" |
-| Complete workflow through real MCP tool calls | ✅ | `logs/mcp-demo.md`: 10 MCP calls, 0 Bash calls, full review of #49 |
+| Complete workflow through real MCP tool calls | ✅ | `logs/mcp-demo.md`: 10 MCP calls, 0 Bash calls, full review of #49; repeated interactively (screenshot 06) |
 | MCP clearly separated from gh CLI | ✅ | Bash disabled in the MCP run; gh/git checks labeled "not MCP" |
 | What MCP enables / limitations | ✅ | `mcp-setup.md` last two sections |
-| No secrets read, printed or committed | ✅ | Token stored as `${GITHUB_PAT}`; raw logs grep-checked for `ghp_`/`github_pat_`/`sk-ant` (0 hits); `.env` never opened |
-| **Part 3** Retrospective (1–2 pages, 3 questions) | 🟡 draft | `retrospective.md`, for my final edit |
+| No secrets read, printed or committed | ✅ | Token stored as `${GITHUB_PAT}`; every committed file scanned for GitHub/Anthropic/AWS tokens, Bearer values, private keys and DB URLs (0 hits); only `POSTGRES_PASSWORD: ci_test` (public CI throwaway from `ci.yml`); interactive raw sessions not committed (they contain a personal email); `.env` never opened |
+| **Part 3** Retrospective (1–2 pages, 3 questions) | ✅ | `retrospective.md` (also in the PDF) |
 | README linking all evidence | ✅ | this file |
-| Screenshots | ❌ to do | 7 manual screenshots listed above |
-| Branch pushed / shared | ❌ to do | `git push -u origin chore/hw5-sijia-review-pr-skill` (my call) |
+| Screenshots | ✅ | 6 screenshots, each described above; runs behind 02/06 in `logs/interactive-runs.md` |
+| PDF report | ✅ | `HW5-BuddyUp-Sijia-Chen.pdf` |
+| Branch pushed (not merged) | ✅ | `origin/chore/hw5-sijia-review-pr-skill` |
