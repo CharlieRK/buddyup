@@ -141,7 +141,7 @@ Each environment uses its own Neon branch:
   link on the PR.
 
 The build runs `prisma migrate deploy && next build`. The variables for each environment are
-listed in [`docs/setup.md`](docs/setup.md) §8.
+listed in [`docs/setup.md`](docs/setup.md) §9.
 
 ## How we work
 
