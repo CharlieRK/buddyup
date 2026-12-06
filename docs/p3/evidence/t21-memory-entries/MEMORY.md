@@ -1,0 +1,2 @@
+- [readJsonBody, not request.json()](read-json-body-not-request-json.md) — every route reads JSON through readJsonBody() with a byte cap (#63)
+- [Rebase --onto after a squash-merged base](rebase-onto-after-squash-merge.md) — replay only the PR's own commits onto main, push --force-with-lease, ask first
