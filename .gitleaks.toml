@@ -1,0 +1,16 @@
+# Gitleaks configuration for BuddyUp (#19). Used by the `gitleaks` job in .github/workflows/ci.yml.
+#
+# Keeps every built-in Gitleaks rule and adds one project rule for a clearly synthetic canary. The
+# canary exists only to prove the gate fails when it should (see docs/security.md); it does not
+# resemble any real credential format. Never commit a canary value to this repository.
+# No allowlists: a real finding is fixed (and the secret rotated), not silenced.
+title = "BuddyUp gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "buddyup-synthetic-canary"
+description = "Synthetic BuddyUp canary used only to demonstrate a failing secret scan (#19)"
+regex = '''BUDDYUP_SYNTHETIC_CANARY_[0-9A-F]{32}'''
+keywords = ["buddyup_synthetic_canary"]

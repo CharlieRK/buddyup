@@ -50,7 +50,7 @@ We use three databases. They all use the same migrations:
 
 | Database | Where | Used by |
 |---|---|---|
-| Production | Neon project `Charlie-buddyup`, branch `production` | Vercel Production (see §8 "Deployment" once #3 is in) |
+| Production | Neon project `Charlie-buddyup`, branch `production` | Vercel Production (see §9 "Deployment" once #3 is in) |
 | Dev | Neon branch `dev` (or a local Postgres) | your `.env` `DATABASE_URL`, `npm run dev`, E2E |
 | Test | Neon branch `test` (a database named e.g. `buddyup_test`, not the default `neondb`) or a local Postgres database | `TEST_DATABASE_URL`, real-database tests only |
 
@@ -111,8 +111,16 @@ the app still starts and builds, but the first database call fails with a clear 
 ```bash
 npm run dev          # http://localhost:3000
 npm test && npx tsc --noEmit && npm run lint
+npm run typecheck    # what CI runs: next typegen + prisma generate + tsc --noEmit
+npm run test:coverage # same tests with the 70% line threshold CI enforces
 npm run test:e2e     # desktop and mobile web (Pixel 7 viewport)
 ```
+
+**Real-database tests** (`*.integration.test.ts`, after #36) migrate and wipe the database they get.
+Run them only with `npm run test:integration`, which runs one file at a time, and only with
+`TEST_DATABASE_URL` pointing at a throwaway local database whose name contains `test`, never at Neon `dev`
+or production. With `TEST_DATABASE_URL` set, plain `npm test` would run those files in parallel against one
+database. CI does this in the `test` job with its own `postgres:17` service (`docs/security.md` §5).
 
 To try **mobile web** on a real phone: run `npm run dev -- -H 0.0.0.0`, then open
 `http://<your computer's LAN IP>:3000` on a phone on the same Wi-Fi.
@@ -138,7 +146,35 @@ claude   # run inside the repo folder
 Sign in once. Claude Code reads `CLAUDE.md` / `AGENTS.md` from the repo. Hooks, skills, and MCP
 servers are added by issues #21–#24; after pulling them, restart Claude Code.
 
-## 7. Daily workflow
+## 7. MCP servers (GitHub and Playwright)
+
+`.mcp.json` (committed, project scope) configures two servers for Claude Code:
+
+| Server | Use | Needs |
+|---|---|---|
+| `github` | Read and update issues and pull requests from a Claude Code session | `GITHUB_PAT` environment variable |
+| `playwright` | Drive a browser (pinned `@playwright/mcp@0.0.86`, isolated profile) to check pages at desktop and mobile sizes | Node; downloads the package and a browser on first use |
+
+GitHub token (never commit it, never paste it into Claude Code or a channel):
+
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate.
+2. Repository access: only `CharlieRK/buddyup`. Permissions: Issues (read and write), Pull requests
+   (read and write), Contents (read). Metadata (read) is added automatically.
+   If you can't select `CharlieRK/buddyup` (fine-grained tokens may not reach another user's repository),
+   stop and ask your partner before using a broader token.
+3. Store it as an environment variable, then open a new terminal:
+   - macOS / Linux: add `export GITHUB_PAT="<token>"` to `~/.zshrc` (or your shell profile).
+   - Windows (PowerShell 7.1+): run the line below and paste the token at the masked prompt. Don't type
+     the token into the command itself: PowerShell saves typed commands to its history file.
+     `[Environment]::SetEnvironmentVariable("GITHUB_PAT", (Read-Host "GitHub token" -MaskInput), "User")`
+     Older Windows PowerShell has no `-MaskInput`: use Start → "Edit environment variables for your
+     account" → New, name `GITHUB_PAT`.
+4. Start `claude` in the repo. It asks you to approve the project's MCP servers the first time; approve
+   `github` and `playwright`. Check with `/mcp` or `claude mcp list`.
+
+Playwright runs headed by default; ask Claude to resize the browser for phone width (for example 360x800).
+
+## 8. Daily workflow
 
 ```bash
 git checkout main && git pull
@@ -149,7 +185,7 @@ git push -u origin feature/<issue>-<short-desc>
 
 Then open a PR (`Closes #<issue>`) and ask your partner to review. See AGENTS.md section 6.
 
-## 8. Deployment (Vercel, #3)
+## 9. Deployment (Vercel, #3)
 
 Vercel builds every push. `main` goes to Production; every PR gets its own Preview URL, posted on
 the PR by the Vercel bot. The build runs `npm run vercel-build`: `prisma migrate deploy` (applies

@@ -1,0 +1,46 @@
+# CodeQL static analysis (SAST), stage 7 of the pipeline (#19).
+#
+# A green run means the analysis ran and its results were uploaded to code scanning. It does NOT
+# mean there are no alerts: the analyze step succeeds even when it finds problems. Blocking a merge
+# on High/Critical alerts is a repository ruleset setting ("Require code scanning results"),
+# documented in docs/security.md.
+#
+# Actions are pinned to full commit SHAs (verified against github/codeql-action and
+# actions/checkout); the trailing comment names the release tag.
+name: CodeQL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly, so new queries and advisories are applied to main even without new commits.
+    - cron: "23 7 * * 1"
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: codeql (javascript-typescript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      # Needed to upload results to code scanning.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:javascript-typescript"
