@@ -49,19 +49,25 @@ export function CreateActivityForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const posted = useRef(false);
+  const visible = useRef(false);
+
+  function resetForm() {
+    posted.current = false;
+    setValues(INITIAL_VALUES);
+    setErrors({});
+    setFormError(null);
+    setSubmitting(false);
+  }
 
   // With cacheComponents, Next.js hides this page with <Activity> on navigation instead of
   // unmounting it, so its state would come back on the next visit (#66). Start fresh after a
   // successful post, but keep an unposted draft. The cleanup runs when the page is hidden, so the
   // button stays disabled until then and a second click can't post a duplicate.
   useLayoutEffect(() => {
+    visible.current = true;
     return () => {
-      if (!posted.current) return;
-      posted.current = false;
-      setValues(INITIAL_VALUES);
-      setErrors({});
-      setFormError(null);
-      setSubmitting(false);
+      visible.current = false;
+      if (posted.current) resetForm();
     };
   }, []);
 
@@ -99,7 +105,9 @@ export function CreateActivityForm() {
       const createdBody = createdSchema.safeParse(body);
       if (response.status === 201 && createdBody.success) {
         show("Activity posted");
-        posted.current = true;
+        // If the host already left while the request was in flight, the cleanup has run: reset now.
+        if (visible.current) posted.current = true;
+        else resetForm();
         router.push(`/activities/${createdBody.data.data.id}`);
         // Stay disabled: the page is about to change, and a second click would post a duplicate.
         return;
