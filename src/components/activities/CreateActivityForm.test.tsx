@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -241,5 +242,91 @@ describe("CreateActivityForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(screen.getByRole("button", { name: "Post activity" })).toBeEnabled();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+// With cacheComponents, Next.js hides a page with React <Activity> on navigation instead of
+// unmounting it, so these tests hide and show the form the same way (#66).
+function renderInActivity() {
+  const user = userEvent.setup();
+  const tree = (mode: "visible" | "hidden") => (
+    <ToastProvider>
+      <Activity mode={mode}>
+        <CreateActivityForm />
+      </Activity>
+    </ToastProvider>
+  );
+  const { rerender } = render(tree("visible"));
+  const leaveAndComeBack = () => {
+    rerender(tree("hidden"));
+    rerender(tree("visible"));
+  };
+  return { user, leaveAndComeBack };
+}
+
+describe("CreateActivityForm after navigating away and back (#66)", () => {
+  it("shows an empty form with the defaults after a successful post (#66 AC1)", async () => {
+    fetchMock.mockResolvedValue(json(201, { data: { id: "act_1" } }));
+    const { user, leaveAndComeBack } = renderInActivity();
+    await fillValid(user);
+    await user.click(within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name: "Food" }));
+    await user.click(within(capacityGroup()).getByRole("button", { name: "Increase capacity" }));
+    await user.type(screen.getByRole("textbox", { name: "Details (optional)" }), "Bring shoes");
+    await post(user);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/activities/act_1"));
+
+    leaveAndComeBack();
+
+    expect(screen.getByRole("textbox", { name: "What are you doing?" })).toHaveValue("");
+    expect(screen.getByLabelText("Date")).toHaveValue("");
+    expect(screen.getByLabelText("Time")).toHaveValue("18:00");
+    expect(screen.getByRole("textbox", { name: "Where" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Details (optional)" })).toHaveValue("");
+    expect(within(capacityGroup()).getByText("4")).toBeInTheDocument();
+    const categories = within(screen.getByRole("group", { name: "Category" }));
+    expect(categories.getByRole("button", { name: "Sports" })).toHaveAttribute("aria-pressed", "true");
+    expect(categories.getByRole("button", { name: "Food" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(previewCard()).getByText("Your activity title")).toBeInTheDocument();
+    expect(within(previewCard()).getByText("3 spots left")).toBeInTheDocument();
+  });
+
+  it("enables Post activity again and posts a second activity (#66 AC2)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(201, { data: { id: "act_1" } }))
+      .mockResolvedValueOnce(json(201, { data: { id: "act_2" } }));
+    const { user, leaveAndComeBack } = renderInActivity();
+    await fillValid(user);
+    await post(user);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/activities/act_1"));
+
+    leaveAndComeBack();
+
+    expect(screen.getByRole("button", { name: "Post activity" })).toBeEnabled();
+    await fillValid(user);
+    await post(user);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/activities/act_2"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an unposted draft when the host leaves and comes back (#66 AC3)", async () => {
+    const { user, leaveAndComeBack } = renderInActivity();
+    await user.type(screen.getByRole("textbox", { name: "What are you doing?" }), "Pickup soccer");
+
+    leaveAndComeBack();
+
+    expect(screen.getByRole("textbox", { name: "What are you doing?" })).toHaveValue("Pickup soccer");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the button disabled between a successful post and the navigation (#66 AC4)", async () => {
+    fetchMock.mockResolvedValue(json(201, { data: { id: "act_1" } }));
+    const { user } = renderInActivity();
+    await fillValid(user);
+    await post(user);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/activities/act_1"));
+
+    expect(screen.getByRole("button", { name: "Post activity" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "What are you doing?" })).toHaveValue("Pickup soccer");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
