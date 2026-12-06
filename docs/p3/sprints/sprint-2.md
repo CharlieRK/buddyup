@@ -36,6 +36,7 @@ scope and Dec 14–15 is polish.
 | Dec 4 | [`standups/2026-12-04-haoran-merge-guide.md`](standups/2026-12-04-haoran-merge-guide.md) | How to resolve the `docs/security.md` conflicts on #41, #44, #61 |
 | Dec 4 | [`standups/2026-12-04-haoran-review-requests.md`](standups/2026-12-04-haoran-review-requests.md) | Her stack is merged; my PRs that need her approval, and the order |
 | Dec 4 | [`standups/2026-12-04-haoran-review-47-58.md`](standups/2026-12-04-haoran-review-47-58.md) | #47 and #58 ready for review |
+| Dec 6 | [`standups/2026-12-06-haoran-review-65-67.md`](standups/2026-12-06-haoran-review-65-67.md) | #65 and #67 (create form reset bug, #66) ready for review, with what to check |
 | Dec 6 | Below | |
 
 **Dec 6.**
