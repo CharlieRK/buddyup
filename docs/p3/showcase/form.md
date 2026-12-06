@@ -9,7 +9,7 @@ Copy each answer into the Google Form. Items marked **TODO** are filled in once 
 | One-line description | A campus-only app where Northeastern students post small activities and others request to join. |
 | Live app URL | https://buddyup-omega.vercel.app |
 | Repository URL | https://github.com/CharlieRK/buddyup |
-| Thumbnail | `docs/p3/showcase/thumbnail.png` (live Explore page, 1280 × 720) |
+| Thumbnail | `docs/p3/showcase/thumbnail.png` (live Explore page, signed in) |
 | Blog post URL | **TODO:** dev.to / Medium link after publishing |
 | Video URL (5–10 min) | **TODO:** after recording |
 
