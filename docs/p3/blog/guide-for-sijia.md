@@ -29,11 +29,11 @@ git fetch origin && git switch docs/28-sprint-docs && git pull
 
 博客是**两人合写的一篇文章**，最后发在 dev.to（或 Medium），署两个人的名字。作业要求是 "pair effort, published"，并且要有 "AI workflow insights"。
 
-`docs/p3/blog/draft.md` 里每个小节都标了作者：
+`docs/p3/blog/draft.md` 已经是**可以发布的版本**，只差你的 4 个小节：
 
-- **[Haoran]**：已经写好。内容是 CLAUDE.md 和 @imports、规则文件的演进、auto-memory、`/fix-issue` v1→v2、writer/reviewer（你在 #36 抓到的数据库保护问题）、stacked PR 和 `rebase --onto`、人在哪些地方不可替代。**请看一遍**，有写错你的地方直接改。
-- **[Sijia]**：4 个空的小节，见下面 §3。
-- **[Both]**：开头 "What we built"（我写了初稿，你可以改）、"How we split the work"、结尾 "By the numbers"。这几节等你的部分写完，我们一起定稿。
+- **你的 4 个小节**：标题已经放好，下面是 `<!-- Sijia: ... -->` 注释，把注释换成你的正文就行，见下面 §3。顺序已经按文章逻辑排好（`/create-pr` 和 sub-agents → Hooks → CI → Auth.js），不用调整。
+- **其他部分**（开头、How we split the work、我写的几节、结尾的 By the numbers 和 5 条经验）已经写完。**请看一遍**，写到你的地方（分工、#36 的审核、协作方式）有不对的直接改，结尾 5 条经验你不同意的也可以改。
+- 写完后删掉文件开头那条 `<!-- Publish-ready ... -->` 注释。
 
 **写法要求：**
 
@@ -79,11 +79,11 @@ git fetch origin && git switch docs/28-sprint-docs && git pull
 **可以直接粘贴给你的 Claude Code 的提示词：**
 
 ```
-Read docs/p3/blog/draft.md and docs/p3/blog/guide-for-sijia.md. Help me write the four [Sijia]
-sections (250–350 words each, first person, English). Use only facts you can verify in this
+Read docs/p3/blog/draft.md and docs/p3/blog/guide-for-sijia.md. Help me write the four sections
+marked <!-- Sijia --> in draft.md (250–350 words each, first person, English). Use only facts you can verify in this
 repository or with gh api: PR numbers, commit SHAs, file names. For each section, find one concrete
 example where Claude Code got something wrong and what we changed because of it. Show me each
-section before writing it into draft.md, and don't touch the [Haoran] sections.
+section before writing it into draft.md, and don't change the other sections.
 ```
 
 ---

@@ -1,32 +1,34 @@
 # Two students, two Claude Code sessions, one production app: building BuddyUp
 
-<!-- Pair blog post for CS6983 P3. Publish on dev.to or Medium; both authors listed.
-Sections marked [Haoran] and [Sijia] are written by each of us; [Both] are agreed together.
-Target length: 2,000–2,800 words in total. Remove these comments before publishing. -->
-
 *By Haoran Lyu and Sijia Chen · December 2026*
 
-## [Both] What we built
-
-<!-- Sijia + Haoran: 1 short paragraph. Draft below by Haoran, edit freely. -->
+<!-- Publish-ready except the four sections marked "Sijia". Remove this comment and the Sijia
+markers before publishing on dev.to or Medium; list both authors. -->
 
 BuddyUp is a campus-only app where Northeastern students post small activities (a pickup game, a
 study session, a ramen run) and other students request to join. Hosts approve requests, every
 activity shows its open spots as a row of seat dots, and admins handle reports. It's live at
 https://buddyup-omega.vercel.app, built with Next.js 16, Auth.js, Prisma 7 on Neon Postgres, and
 deployed on Vercel. Two of us built it in about three weeks, each working with our own Claude Code
-session, and every line went through a pull request the other person reviewed.
+session, and every line reached `main` through a pull request the other person reviewed.
 
 This post is about the workflow more than the app: what we had to teach Claude Code, which
 guardrails earned their keep, and where a human still had to step in.
 
-## [Both] How we split the work
+## How we split the work
 
-<!-- Sijia + Haoran: 1–2 paragraphs. Points to cover: features owned end to end; each of us
-reviews the other's PRs; update files sent on WeChat and pasted into the other's Claude Code;
-28 merged PRs, 51 reviews, reviews 23 / 28. -->
+We split by feature, end to end, not by layer. Sijia owned sign-up and Auth.js, profiles, join
+requests, reports and the admin dashboard, plus the CI pipeline and the hooks. Haoran owned creating
+activities, Explore, the detail page, the database, seed data and deploys, plus `CLAUDE.md` and the
+`/fix-issue` skill. Whoever didn't write a PR reviewed it, in a fresh Claude Code session.
 
-## [Haoran] Teaching Claude the rules: one rulebook, imported, and allowed to change
+We rarely worked at the same time, so we coordinated in writing. Whenever something was ready for
+the other person, its author sent a short Markdown update on WeChat: what changed, what's waiting on
+you, what I do next. We wrote these so they could be pasted straight into the other person's Claude
+Code session as context. That habit saved us more re-explaining than any tool did. By December 6 we
+had merged 28 PRs with 51 reviews, and the reviews were close to even: 23 by Haoran, 28 by Sijia.
+
+## Teaching Claude the rules: one rulebook, imported, and allowed to change
 
 The first thing we wrote wasn't code. It was `AGENTS.md`: the stack and exact versions, the layering
 (page → `/api/v1` route → service → Prisma), naming, design tokens, the TDD loop and a Definition of
@@ -64,7 +66,7 @@ up mid-task, I tell Claude Code to remember it, and auto-memory saves it as a no
 it (#63) took ten minutes. The memory it left behind ("read JSON bodies with `readJsonBody()` and a
 byte cap; never `request.json()`") is what stops the next route from repeating it.
 
-## [Haoran] A skill is a workflow you've debugged
+## A skill is a workflow you've debugged
 
 `/fix-issue <n>` turns our repo workflow into one command:
 1. read the issue, the PRD story and the mockup;
@@ -88,7 +90,23 @@ the issue, saw the `scope:stretch` label, checked it against the timeline in `AG
 before planning anything: stretch work only starts after Dec 10. It also pointed out that the issue's
 milestone was out of date. That's the skill doing what the rulebook says, not what I typed.
 
-## [Haoran] Writer and reviewer: why the second session matters
+## `/create-pr`, sub-agents and the test-writer
+
+<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.4. -->
+
+## Hooks: guardrails Claude can't talk its way past
+
+<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.2. -->
+
+## A CI pipeline with eight stages and four security gates
+
+<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.3. -->
+
+## Auth.js, profiles and join requests
+
+<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.1. -->
+
+## Writer and reviewer: why the second session matters
 
 Each of us wrote PRs with our own Claude Code session and reviewed the other's in a fresh one, using
 the C.L.E.A.R. layout (Context, Logic, Edge cases, Alternatives, Recommendation) plus a run of our
@@ -103,12 +121,12 @@ CLI prefers `DIRECT_DATABASE_URL`, so a migration could still hit the real datab
 became commit `987c70b`. Neither of us would have caught both alone, and neither, on its own, would
 the session that wrote the code.
 
-## [Haoran] What went wrong: stacked PRs and squash merges
+## What went wrong: stacked PRs and squash merges
 
 Our worst day was self-inflicted. To start early, we stacked PRs: my create-activity branch was based
-on Sijia's unmerged auth branch, and my next PRs were based on that one. `main` is squash-merged. Each time a base PR
-merged, its commits landed on `main` under new hashes, and every branch above it still carried the
-originals, so a plain rebase meant 14–22 conflicts per PR.
+on Sijia's unmerged auth branch, and my next PRs were based on that one. `main` is squash-merged.
+Each time a base PR merged, its commits landed on `main` under new hashes, and every branch above it
+still carried the originals, so a plain rebase meant 14–22 conflicts per PR.
 
 The fix was `git rebase --onto origin/main <fork-point> <branch>`: replay only the PR's own commits
 onto `main`, then push with `--force-with-lease`, which refuses if someone else pushed in the
@@ -116,40 +134,41 @@ meantime. Claude Code did the mechanics, and I made it show the commits it was a
 wait for my OK before every force push. That rule is now a memory too. The lesson I'd keep is
 simpler, though: branch from `main`, keep PRs small, merge daily.
 
-## [Haoran] Where the human still mattered
+## Where the human still mattered
 
 - **Versions.** Our stack is newer than the model's training data: in Next.js 16, `params` is a
   Promise, and Prisma's `latest` tag on npm was an 8.0 release candidate. So the rules tell the agent
   to read the docs that ship in `node_modules` before using an API, and to keep Prisma pinned.
 - **Green isn't done.** For days, our AI review job showed a green check on every PR. Its log said
-  "AI review: NOT RUN": the API key had never been set. Nobody had read past the tick, us or the
-  agent. Now I ask the agent to quote the log line that proves a step ran, not just the status.
+  "AI review: NOT RUN": the API key had never been set. Once we added it, the job failed in 0.3
+  seconds with no visible reason. A one-line `curl` from a laptop finally showed the cause: the API
+  account had no credit. After that, the first real review cost eight cents. Nobody, us or the agent,
+  had read past the status icon. Now I ask the agent to quote the log line that proves a step ran.
+- **Facts about ourselves.** When we asked Claude to reconstruct early standups from the git history,
+  its first draft included a day with no commits and a meeting that never happened. Generated project
+  history needs a source for every claim, just like generated code needs a test.
 - **Scope and secrets.** It never needed our `.env`, and a PreToolUse hook makes sure it can't edit
   it. Deciding *what* to build, what to cut and when to stop was always ours.
 
-## [Sijia] Auth.js, profiles and join requests
+## By the numbers, and what we'd do again
 
-<!-- Sijia: see guide-for-sijia.md §3.1 -->
+As of December 6:
+- 28 merged PRs and 51 reviews (37 in C.L.E.A.R. format); every PR reviewed by the other partner
+- 1,702 Vitest tests plus Playwright E2E on desktop and mobile; 95% line coverage (CI gate: 70%)
+- 9 required CI checks on `main`, an AI review on pull requests, and Vercel preview and production
+  deploys
+- 2 skills, 3 hooks, 2 MCP servers and 2 sub-agents, all checked into the repository
 
-## [Sijia] Hooks: guardrails Claude can't talk its way past
-
-<!-- Sijia: see guide-for-sijia.md §3.2 -->
-
-## [Sijia] A CI pipeline with eight stages and four security gates
-
-<!-- Sijia: see guide-for-sijia.md §3.3 -->
-
-## [Sijia] `/create-pr`, sub-agents and the test-writer
-
-<!-- Sijia: see guide-for-sijia.md §3.4 -->
-
-## [Both] By the numbers, and what we'd do again
-
-<!-- Both: numbers below are from Dec 6; refresh before publishing. Then 3–5 takeaways each of us agrees on. -->
-
-- 28 merged PRs, 51 reviews (37 in C.L.E.A.R. format), every PR reviewed by the other partner
-- 1,700+ Vitest tests and Playwright E2E on desktop and mobile; 95% line coverage (CI gate: 70%)
-- 9 required CI checks on `main`, plus Vercel preview and production deploys
-- 2 skills, 3 hooks, 2 MCP servers, 2 sub-agents, all in the repository
+What we'd keep, and what we'd change:
+1. **Write the rules before the code, and treat them as code.** Version them, test them, and update
+   them in the same PR that makes them stale.
+2. **Turn every repeated workflow into a skill, then debug it on a real run.** The first version is
+   always wrong in a way you only see by using it.
+3. **Enforce with hooks and CI, not with prose.** A sentence in `CLAUDE.md` is a suggestion; a hook
+   that blocks the edit is a rule.
+4. **Review in a fresh session, by a different person.** The writing session is confident about its
+   own code. A second person with a second session isn't.
+5. **Branch from `main`, merge small PRs daily, and set up every secret in week one.** Most of our
+   pain came from skipping one of these.
 
 *Repository: https://github.com/CharlieRK/buddyup · App: https://buddyup-omega.vercel.app*
