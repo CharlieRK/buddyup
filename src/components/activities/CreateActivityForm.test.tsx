@@ -318,6 +318,34 @@ describe("CreateActivityForm after navigating away and back (#66)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("starts fresh when the post finishes after the host has already left (#66 AC1)", async () => {
+    let release: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValue(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    const tree = (mode: "visible" | "hidden") => (
+      <ToastProvider>
+        <Activity mode={mode}>
+          <CreateActivityForm />
+        </Activity>
+      </ToastProvider>
+    );
+    const { rerender } = render(tree("visible"));
+    await fillValid(user);
+    await post(user);
+
+    rerender(tree("hidden"));
+    release(json(201, { data: { id: "act_1" } }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/activities/act_1"));
+    rerender(tree("visible"));
+
+    expect(screen.getByRole("textbox", { name: "What are you doing?" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Post activity" })).toBeEnabled();
+  });
+
   it("keeps the button disabled between a successful post and the navigation (#66 AC4)", async () => {
     fetchMock.mockResolvedValue(json(201, { data: { id: "act_1" } }));
     const { user } = renderInActivity();
