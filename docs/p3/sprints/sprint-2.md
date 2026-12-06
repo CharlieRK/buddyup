@@ -61,8 +61,11 @@ notes (docs/p3/notes-t10.md, notes-t11.md) can count if they were sent as update
 - **CI:** install, lint (ESLint + Prettier), typecheck, test with coverage (95% lines, gate 70%),
   build, E2E, Gitleaks, npm audit and CodeQL are all required checks on `main`. Vercel adds preview
   and production deploys.
-- **Still open:** the AI PR review is configured but not yet running on a PR; #65 (evidence for #21,
-  #23, #24) is waiting for review; the deliverables (#28).
+- **AI PR review running:** after the API account was funded on Dec 6, run 47692898605 reviewed #65
+  (6 turns, about $0.08) and github-actions[bot] posted the C.L.E.A.R. comment
+  (https://github.com/CharlieRK/buddyup/pull/65#issuecomment-7463614691). The earlier failures were
+  an unfunded API account, not the workflow.
+- **Still open:** #65 (evidence for #21, #23, #24) is waiting for review; the deliverables (#28).
 
 ## Retrospective (Dec 9)
 
