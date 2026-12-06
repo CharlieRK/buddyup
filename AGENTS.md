@@ -95,83 +95,8 @@ If something in a request conflicts with this file, point out the conflict and a
 <!-- Why: without a target structure, every agent session invents its own folders. This keeps
      features in predictable places and keeps business logic out of UI and route files. -->
 
-### 2.1 Folder structure
-
-```
-src/
-  app/
-    page.tsx                      # Landing (public)
-    (auth)/login/page.tsx         # Log in
-    (auth)/signup/page.tsx        # Sign up
-    (main)/layout.tsx             # Signed-in shell with <TopNav />
-    (main)/explore/page.tsx
-    (main)/activities/new/page.tsx
-    (main)/activities/[id]/page.tsx
-    (main)/activities/[id]/requests/page.tsx
-    (main)/me/activities/page.tsx
-    (main)/profile/page.tsx
-    admin/page.tsx                # Admin only
-    api/v1/<resource>/route.ts    # Public REST API (Section 2.3)
-  components/
-    ui/                           # Generic building blocks: Button, Field, Chip, SegmentedControl, Avatar, Toast
-    layout/                       # TopNav, PageHeader
-    activities/                   # ActivityCard, SeatDots, CreateActivityForm, ActivityPreviewCard, ...
-    auth/                         # SignupForm, LoginForm
-  lib/
-    db.ts                         # The ONLY place that creates the Prisma client
-    auth/session.ts               # getCurrentUser(), requireUser(), requireAdmin()
-    auth/password.ts              # hashPassword(), verifyPassword()
-    validation/<resource>.ts      # Zod schemas shared by client and server
-    services/<resource>.ts        # Business logic (capacity rules, status changes) — no HTTP here
-    api/responses.ts              # ok(), created(), errorResponse() helpers
-    constants/categories.ts       # Category enum ↔ label ↔ color mapping
-e2e/<feature>.spec.ts             # Playwright tests
-mobile/                           # Stretch: Expo app (own package.json); talks to /api/v1 only, never to the DB
-prisma/schema.prisma              # Data model (PRD section 8)
-docs/                             # PRD, mockups, decisions, HW write-ups
-```
-
-Create folders as features need them; don't add empty placeholder files.
-
-### 2.2 Layering rules
-
-```
-Page / Component  ──fetch──▶  /api/v1 route handler  ──▶  service  ──▶  lib/db (Prisma)
-       │                              │
-       └── Server Components may call services directly for reads
-```
-
-- **Route handlers are thin**, always in this order: check auth (`requireUser()` / `requireAdmin()`)
-  → rate limit where the route has one → read the body with `readJsonBody()` (Content-Type and size
-  cap) → parse with the Zod schema → call a service → return a response with the helpers in
-  `lib/api/responses.ts`.
-- **Services hold the rules** (e.g., "host counts as first member", "can't approve when full")
-  and take plain typed inputs. They never read `Request` or cookies.
-- **All mutations go through the REST API** (`/api/v1`), not Server Actions. The API is a P2
-  requirement and will be reused by future iOS/Android clients.
-- **Server Components by default.** Add `"use client"` only to components that need state,
-  effects, or event handlers, and keep those components small.
-- Until auth (issue #5) lands: if `getCurrentUser()` doesn't exist yet, create it in
-  `lib/auth/session.ts` as a typed stub and mark it `// TODO(#5): replace with Auth.js session`.
-  **The stub must still behave like real auth:** return `null` when there is no `session` cookie,
-  and `requireUser()` must throw an `HttpError(401)` that route handlers turn into a `401`
-  response. Never hard-code an always-signed-in user.
-- **Check auth first** in route handlers (before parsing the body), and every route test file
-  includes a "returns 401 when not signed in" case.
-  Until the database (issue #1) lands: code against `lib/db.ts` anyway and mock it in tests.
-
-### 2.3 API conventions
-
-- Base path `/api/v1`. Endpoints and methods are listed in `docs/PRD.md` section 9. Exception:
-  Auth.js owns `/api/auth/*` (`src/app/api/auth/[...nextauth]/route.ts`); don't add routes there.
-- JSON only. Dates are ISO 8601 strings in UTC.
-- Success: `{ "data": ... }` with `200` (read/update) or `201` (create).
-- Error: `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "fields": { "title": ["..."] } } }`.
-- Status codes: `400` invalid input (including a body over the route's size cap: "The request is
-  too large.", never `413`), `401` not signed in, `403` not allowed, `404` not found, `409` conflict
-  (duplicate request, activity full), `429` rate limited (with `Retry-After`), `500` unexpected
-  (generic message, never the internal error text).
-- Every new or changed endpoint updates the OpenAPI spec (issue #18) in the same PR.
+The folder structure (2.1), layering rules (2.2) and API conventions (2.3) are in
+[`docs/architecture.md`](docs/architecture.md), under the same numbers.
 
 ---
 
@@ -209,37 +134,8 @@ Code style:
 <!-- Why: P2 grades TDD from git history ("failing tests committed before implementation").
      Agents skip tests or write them last unless told exactly how. -->
 
-### 4.1 The loop (required for every feature and bug fix)
-
-1. **Red**: write tests that encode the issue's acceptance criteria. Run them and confirm they fail.
-   **Then actually run `git add` + `git commit`** with
-   `test(<scope>): add failing tests for <feature> (#<issue>)` before writing implementation code.
-   Running tests red without committing doesn't count: graders check the git history.
-2. **Green**: write the minimum code to pass. Commit: `feat(<scope>): <summary> (#<issue>)`.
-3. **Refactor** with tests still green. Commit: `refactor(<scope>): ...` if needed.
-
-Never weaken or delete a test to make it pass. If a test is wrong, explain why before changing it.
-
-### 4.2 What to test where
-
-| Level | Tool | What | Location |
-|---|---|---|---|
-| Unit | Vitest | Zod schemas, services, utilities | `src/**/*.test.ts` |
-| Component | Vitest + Testing Library (jsdom) | Form validation messages, button states, rendering by role | `src/components/**/*.test.tsx` |
-| Integration | Vitest (Node env) | Route handlers end-to-end through the service; DB mocked until #1, then a test database | `src/app/api/**/*.test.ts` with `// @vitest-environment node` at the top |
-| E2E | Playwright | Happy path of every P0 user story, desktop and mobile web | `e2e/*.spec.ts` |
-| Mobile app (stretch) | `jest-expo` + React Native Testing Library | Screens and API client of the Expo app | `mobile/**/*.test.tsx` |
-
-Rules:
-- **Name tests after acceptance criteria** so coverage is traceable:
-  `it("rejects a start time in the past (US-04 AC3)")`.
-- Query the DOM the way users do: `getByRole`, `getByLabelText`. No `getByTestId` unless there's no accessible option.
-- Use `@testing-library/user-event` for interactions, not `fireEvent`.
-- Mock `@/lib/db` with `vi.mock` in unit/integration tests; never hit a real database from unit tests.
-- Test route handlers by importing the exported `POST`/`GET` and calling them with a `Request`.
-- Coverage goal: **≥ 80% lines in `src/lib/`**, and every acceptance criterion has at least one test.
-
-Commands: `npm test` (unit + integration), `npm run test:watch`, `npm run test:e2e`.
+The TDD loop (4.1) and what to test where (4.2) are in [`docs/testing.md`](docs/testing.md), under
+the same numbers.
 
 ---
 
@@ -426,7 +322,7 @@ classes (`bg-surface`, `text-muted`, `border-line`, ...). **Never hard-code hex 
 - [ ] Every body and query is parsed with the shared Zod schema, with the Section 7 size limits
 - [ ] No secrets, tokens, passwords or full request bodies in code, logs, commits or PR text
 - [ ] No new dependency without asking; `npm audit` adds no new high or critical finding
-- [ ] Security review of the diff done (the `security-reviewer` sub-agent once #24 lands);
+- [ ] Security review of the diff done (the `security-reviewer` sub-agent);
       findings fixed, or filed as issues and listed in the PR
 - [ ] PR opened with `Closes #<issue>`, CI green, reviewed
 
@@ -434,6 +330,10 @@ classes (`bg-surface`, `text-muted`, `border-line`, ...). **Never hard-code hex 
 
 ## Changelog
 
+- **v3.4 — 2026-12-06**: Sections 2 and 4 move to `docs/architecture.md` and `docs/testing.md`
+  (#21), keeping their numbers (2.1–2.3, 4.1–4.2) so existing references still resolve. `CLAUDE.md`
+  imports them with `docs/security.md`, and `src/project-docs.test.ts` checks the imports, the
+  length of `CLAUDE.md` and that the moved text isn't duplicated here.
 - **v3.3 — 2026-12-03**: Section 8 gets security items (#21): auth and role checks with tests,
   Zod parsing with size limits, no secrets in logs or PRs, no unasked dependencies or new
   high/critical audit findings, and a security review of every diff.
