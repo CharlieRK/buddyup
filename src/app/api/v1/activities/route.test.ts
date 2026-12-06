@@ -121,4 +121,35 @@ describe("POST /api/v1/activities", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
   });
+
+  // Size and type limits, like the other JSON routes (AGENTS.md §2.3, §7: limit input sizes).
+  it("returns 400, not 413, for a body over the size cap, without creating anything", async () => {
+    const res = await post({ ...body(), description: "x".repeat(20_000) });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatchObject({ code: "VALIDATION_ERROR", message: "The request is too large." });
+    expect(db.activity.create).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a body that isn't sent as JSON", async () => {
+    const res = await POST(
+      new Request("http://localhost/api/v1/activities", {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: JSON.stringify(body()),
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
+    expect(db.activity.create).not.toHaveBeenCalled();
+  });
+
+  it("still accepts the largest valid activity, in multi-byte characters", async () => {
+    const res = await post({
+      ...body(),
+      title: "运".repeat(80),
+      description: "动".repeat(500),
+      location: "场".repeat(120),
+    });
+    expect(res.status).toBe(201);
+  });
 });
