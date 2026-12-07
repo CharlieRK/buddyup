@@ -105,10 +105,10 @@ other's skills was the real portability test.
 
 The two sub-agents have narrow jobs. `test-writer` writes failing tests named after the acceptance
 criteria, then stops. For the admin dashboard (#17) I first wrote a fixed contract (routes, store
-methods, error codes), and it wrote the red commit `4e451e0`. Later it did the same for the API body
+methods, error codes), and it wrote the red commit `47e2097`. Later it did the same for the API body
 limits (`3dadd40`). I still read every test it writes: in the login work, its fixture
 `sessionFor(role, id = "u1")` turned `undefined` into `"u1"`, so the "no user id" test never tested that
-case (`67733ae`).
+case (`ffaeb15`).
 
 `security-reviewer` is read-only. Its best catch was in #38. A red commit (`e25a3d7`) asked for a
 "wait" message on 429, and the next commit (`074c32b`) quietly deleted that test. CI stayed green. The
