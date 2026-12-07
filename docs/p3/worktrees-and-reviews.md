@@ -1,7 +1,7 @@
 # Parallel worktrees and writer/reviewer PRs (#25)
 
 Evidence for issue #25. Section 1 is from **2026-12-04**. Sections 2–4 were refreshed from the GitHub API
-on **2026-12-06**, after every MVP PR had merged (#29–#61). Rerun the commands in section 5 to
+on **2026-12-06**, after every MVP PR (#29–#61) and the follow-ups #62–#64 had merged. Rerun the commands in section 5 to
 refresh them again.
 
 ## 1. Two features built in parallel worktrees
@@ -77,7 +77,7 @@ Worktrees in Haoran's Claude Code environment (`git worktree list`, Dec 4; HW-on
 
 ## 2. Writer/reviewer: one session writes, another reviews
 
-All 25 merged PRs were written by one partner's Claude Code session and reviewed by the other
+All 28 merged PRs were written by one partner's Claude Code session and reviewed by the other
 partner in a separate session, never by its author (GitHub doesn't let an author approve their own
 PR, and `main` requires one approval). Most reviews also include an independent
 `security-reviewer` sub-agent run (`.claude/agents/security-reviewer.md`, #24), whose findings the
@@ -110,6 +110,9 @@ reviewer checked against the code before posting.
 | #59 docs(readme): replace the create-next-app README with BuddyUp's (#27) | Haoran | Sijia | [approved](https://github.com/CharlieRK/buddyup/pull/59#pullrequestreview-6183441410) 12-04 |
 | #60 feat(db): back the join request, report, admin and profile stores with the database (#1) | Haoran | Sijia | [approved](https://github.com/CharlieRK/buddyup/pull/60#pullrequestreview-6183441638) 12-04 |
 | #61 docs(security): mark dependency findings resolved by #35 (#19) | Sijia | Haoran | [approved](https://github.com/CharlieRK/buddyup/pull/61#pullrequestreview-6183368859) 12-04 (not C.L.E.A.R.) |
+| #62 docs(claude): import the architecture, testing and security docs into CLAUDE.md (#21) | Haoran | Sijia | [approved](https://github.com/CharlieRK/buddyup/pull/62#pullrequestreview-6207377651) 12-06 |
+| #63 fix(activities): cap the create activity body and require JSON (#7) | Haoran | Sijia | [approved](https://github.com/CharlieRK/buddyup/pull/63#pullrequestreview-6207377752) 12-06 |
+| #64 docs(p3): worktree and writer/reviewer evidence, refreshed after the MVP merges (#25) | Haoran | Sijia | [approved](https://github.com/CharlieRK/buddyup/pull/64#pullrequestreview-6207377879) 12-06 |
 
 Reviews changed the code, not only approved it. Some examples:
 - **#36 / #43:** Sijia's changes requested led to the shared throwaway-database guard, a new
@@ -130,28 +133,28 @@ Our reviews use this C.L.E.A.R. layout, with `file:line` references:
 - **A, Alternatives:** other ways to fix the findings.
 - **R, Recommendation:** approve or request changes, and the merge order.
 
-- **34 of 48 reviews** use it. The other 14 are marked "not C.L.E.A.R." in the table above:
+- **37 of 51 reviews** use it. The other 14 are marked "not C.L.E.A.R." in the table above:
   - 9 are approvals by Haoran with no text. Each came after an earlier C.L.E.A.R. review of the
     same PR (on #37–#42 and #44, a "changes requested" or "comment" review), once the fixes were in
     and only the merge approval was missing (#61, a small docs fix, had no earlier review).
   - 5 are short re-approvals or plain-format approvals that say what was checked (#43, #55, #56).
-- **All 25 merged PRs** have an AI-disclosure section in the body.
+- **All 28 merged PRs** have an AI-disclosure section in the body.
 
 ## 4. Balance between partners (±10%)
 
 | Measure | Haoran | Sijia | Split |
 |---|---|---|---|
-| Reviews given | 23 | 25 | 48% / 52%, **within ±10%** |
-| PRs merged | 16 | 9 | 64% / 36% |
-| Squash commits on `main` since Nov 18 (one per merged PR) | 16 | 9 | 64% / 36%, not within ±10% |
-| Commits on PR branches (unique, merge commits left out) | 85 | 138 | 38% / 62%, not within ±10% |
+| Reviews given | 23 | 28 | 45% / 55%, **within ±10%** |
+| PRs merged | 19 | 9 | 68% / 32% |
+| Squash commits on `main` since Nov 18 (one per merged PR) | 19 | 9 | 68% / 32%, not within ±10% |
+| Commits on PR branches (unique, merge commits left out) | 92 | 138 | 40% / 60%, at the edge of ±10% |
 
 **Reviews are balanced; commits are not, and the two commit counts point in opposite directions.**
 `main` is squash-merged, so it gets one commit per PR, and Haoran opened more, smaller PRs. On the
 branches it's the other way round: Sijia's stack (#37–#44, #56) has many small TDD commits.
 
 **Why Haoran's branch commits look unattributed on GitHub.** Until Dec 6, Haoran's Claude Code
-cloud environment committed as `Claude <noreply@anthropic.com>`, so GitHub lists 80 of his 85 branch
+cloud environment committed as `Claude <noreply@anthropic.com>`, so GitHub lists 86 of his 92 branch
 commits under "claude", not under CharlieRK. From Dec 6 his commits use his GitHub identity (`CharlieRK`, GitHub's noreply address). Old commits
 weren't rewritten, because that would mean force-pushing merged history.
 

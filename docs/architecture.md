@@ -60,14 +60,14 @@ Page / Component  ──fetch──▶  /api/v1 route handler  ──▶  servic
   requirement and will be reused by future iOS/Android clients.
 - **Server Components by default.** Add `"use client"` only to components that need state,
   effects, or event handlers, and keep those components small.
-- Until auth (issue #5) lands: if `getCurrentUser()` doesn't exist yet, create it in
-  `lib/auth/session.ts` as a typed stub and mark it `// TODO(#5): replace with Auth.js session`.
-  **The stub must still behave like real auth:** return `null` when there is no `session` cookie,
-  and `requireUser()` must throw an `HttpError(401)` that route handlers turn into a `401`
-  response. Never hard-code an always-signed-in user.
+- **Auth is Auth.js** (`src/auth.ts`, JWT sessions; the #5 stub is gone). Read the user only through
+  `lib/auth/session.ts`: `getCurrentUser()` re-reads the account from the database on every request
+  and returns `null` for a missing, suspended or deleted one; `requireUser()` throws `HttpError(401)`
+  and `requireAdmin()` adds `HttpError(403)` for a non-admin. Never take the role from the token and
+  never hard-code a signed-in user.
 - **Check auth first** in route handlers (before parsing the body), and every route test file
-  includes a "returns 401 when not signed in" case.
-  Until the database (issue #1) lands: code against `lib/db.ts` anyway and mock it in tests.
+  includes a "returns 401 when not signed in" case. Route tests mock `@/lib/db`; tests against a
+  real database follow `docs/testing.md` §4.2.
 
 ## 2.3 API conventions
 
