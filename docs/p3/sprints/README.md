@@ -34,4 +34,4 @@ The files are written to be pasted into the other partner's Claude Code session 
 | Sprint | Haoran | Sijia |
 |---|---|---|
 | Sprint 1 | 2 entries, reconstructed from git (see above): **below the 3 the rubric asks for** | added by Sijia |
-| Sprint 2 | 6 update files (Dec 1, Dec 3, Dec 4 ×4), plus Dec 6 in `sprint-2.md` | added by Sijia |
+| Sprint 2 | 7 update files (Dec 1, Dec 3, Dec 4 ×4, Dec 7), plus Dec 6 in `sprint-2.md` | added by Sijia |
