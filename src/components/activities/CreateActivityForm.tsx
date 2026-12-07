@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { ActivityPreviewCard } from "@/components/activities/ActivityPreviewCard";
 import { Button } from "@/components/ui/Button";
@@ -48,6 +48,28 @@ export function CreateActivityForm() {
   const [errors, setErrors] = useState<ActivityFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const posted = useRef(false);
+  const visible = useRef(false);
+
+  function resetForm() {
+    posted.current = false;
+    setValues(INITIAL_VALUES);
+    setErrors({});
+    setFormError(null);
+    setSubmitting(false);
+  }
+
+  // With cacheComponents, Next.js hides this page with <Activity> on navigation instead of
+  // unmounting it, so its state would come back on the next visit (#66). Start fresh after a
+  // successful post, but keep an unposted draft. The cleanup runs when the page is hidden, so the
+  // button stays disabled until then and a second click can't post a duplicate.
+  useLayoutEffect(() => {
+    visible.current = true;
+    return () => {
+      visible.current = false;
+      if (posted.current) resetForm();
+    };
+  }, []);
 
   function update<K extends keyof ActivityFormValues>(key: K, value: ActivityFormValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -83,7 +105,9 @@ export function CreateActivityForm() {
       const createdBody = createdSchema.safeParse(body);
       if (response.status === 201 && createdBody.success) {
         show("Activity posted");
-        // TODO(#9): the detail page doesn't exist yet, so this lands on a 404 until it does.
+        // If the host already left while the request was in flight, the cleanup has run: reset now.
+        if (visible.current) posted.current = true;
+        else resetForm();
         router.push(`/activities/${createdBody.data.data.id}`);
         // Stay disabled: the page is about to change, and a second click would post a duplicate.
         return;
