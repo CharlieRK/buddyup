@@ -23,7 +23,8 @@ The files are written to be pasted into the other partner's Claude Code session 
 
 - **Haoran's Sprint 2 updates** are copied unchanged into [`standups/`](standups/). The Dec 1 one is the
   task guide `docs/p3/handoff-sijia.md`, which is already in the repository.
-- **Sijia's updates** are added by Sijia under `standups/` (`YYYY-MM-DD-sijia-*.md`).
+- **Sijia's updates** are written directly in `sprint-1.md` and `sprint-2.md`. Each entry says whether it was
+  written on the day or reconstructed later.
 - **Sprint 1** has no update files from Haoran (that week overlapped with HW4, HW5 and
   Thanksgiving). His Sprint 1 entries in `sprint-1.md` were **reconstructed on Dec 6 from the git
   history** and are marked that way. They are not presented as updates written at the time, and
@@ -33,5 +34,5 @@ The files are written to be pasted into the other partner's Claude Code session 
 
 | Sprint | Haoran | Sijia |
 |---|---|---|
-| Sprint 1 | 2 entries, reconstructed from git (see above): **below the 3 the rubric asks for** | added by Sijia |
-| Sprint 2 | 7 update files (Dec 1, Dec 3, Dec 4 ×4, Dec 7), plus Dec 6 in `sprint-2.md` | added by Sijia |
+| Sprint 1 | 2 entries, reconstructed from git (see above): **below the 3 the rubric asks for** | 1 entry (Nov 24), reconstructed from git on Dec 7: **below the 3 the rubric asks for** |
+| Sprint 2 | 7 update files (Dec 1, Dec 3, Dec 4 ×4, Dec 7), plus Dec 6 in `sprint-2.md` | 4 written on the day (Dec 1, 2, 3, 7), plus Dec 4 and Dec 5 reconstructed on Dec 7 (not counted) |

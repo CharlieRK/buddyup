@@ -2,9 +2,6 @@
 
 *By Haoran Lyu and Sijia Chen · December 2026*
 
-<!-- Publish-ready except the four sections marked "Sijia". Remove this comment and the Sijia
-markers before publishing on dev.to or Medium; list both authors. -->
-
 BuddyUp is a campus-only app where Northeastern students post small activities (a pickup game, a
 study session, a ramen run) and other students request to join. Hosts approve requests, every
 activity shows its open spots as a row of seat dots, and admins handle reports. It's live at
@@ -92,19 +89,121 @@ milestone was out of date. That's the skill doing what the rulebook says, not wh
 
 ## `/create-pr`, sub-agents and the test-writer
 
-<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.4. -->
+I wrote `/create-pr` (#42) before I had a real PR to open, and I tested v1 only with a dry run. It ran
+our checks, drafted the PR from the issue, and waited for my OK before pushing. It looked finished.
+
+The first real run, on #42 itself, showed three problems. `npm test` can exit 0 with "No test files
+found", and v1 would have called that a pass. A stale `.next/types` folder from another branch broke
+`tsc`, and v1 blamed my code. And v1 took the last line of the `gh pr create` output as the PR URL, but
+sometimes that line was a hint message. v2 (`7955013`) fixed all three.
+
+Then Haoran reviewed #42 and found what I couldn't see from my own laptop. The skill hard-coded
+`CharlieRK` as the reviewer, so on Haoran's PRs it would ask the author for a self-review. It also read two
+files that existed only on my machine. v3 (`6a410c7`) takes `reviewer=<login>` or picks the other
+partner. Later Haoran opened #65 with `/create-pr`, and I opened #61 with Haoran's `/fix-issue`. Using each
+other's skills was the real portability test.
+
+The two sub-agents have narrow jobs. `test-writer` writes failing tests named after the acceptance
+criteria, then stops. For the admin dashboard (#17) I first wrote a fixed contract (routes, store
+methods, error codes), and it wrote the red commit `4e451e0`. Later it did the same for the API body
+limits (`3dadd40`). I still read every test it writes: in the login work, its fixture
+`sessionFor(role, id = "u1")` turned `undefined` into `"u1"`, so the "no user id" test never tested that
+case (`67733ae`).
+
+`security-reviewer` is read-only. Its best catch was in #38. A red commit (`e25a3d7`) asked for a
+"wait" message on 429, and the next commit (`074c32b`) quietly deleted that test. CI stayed green. The
+reviewer noticed, and I restored the test (`6f1033d`) before the fix (`f09c839`).
+
+What I learned: the writing session is always happy with its own work. I want a second reader whose
+only job is to doubt it.
 
 ## Hooks: guardrails Claude can't talk its way past
 
-<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.2. -->
+`AGENTS.md` always said "don't open `.env`" and "don't edit applied migrations". But a sentence in a
+prompt is a request. Claude usually follows it, until the day it decides the edit is needed. So in #56 I
+added three hooks in `.claude/settings.json`: plain Node scripts with 62 tests of their own, written red
+before green.
+
+- **PreToolUse** runs before Claude's file-editing tools. It blocks edits to any `.env*` file except
+  `.env.example`, and to existing Prisma migrations. It does not see reads (a `permissions.deny` rule
+  blocks reading `.env`) or Bash, so `echo x > .env` is still possible. Gitleaks and review still matter.
+- **PostToolUse** runs ESLint on the file Claude just edited, plus `prettier --check` when the project
+  has a Prettier config. It fixes nothing. It sends the errors back, and Claude fixes them.
+- **Stop** runs `npm test` once if Claude edited code. If tests fail, Claude gets the output and has to
+  keep working.
+
+I recorded each hook firing in a real session (`docs/claude-hooks/`). Creating `.env.local` was refused
+with the reason. A demo file with `any` and `let` came back with two ESLint errors, and Claude fixed them
+without me asking. A test expecting `1 + 1` to be `3` kept Claude from finishing.
+
+The hard part was the Stop hook. A gate that blocks until tests pass can loop forever if Claude can't
+fix the failure. So after a failed run the hook clears its edit list, and a second stop with no new
+edits goes through. After three blocks in a row it also lets Claude stop, with a warning. Haoran's
+review pointed out the cost: that second stop doesn't mean the tests pass. I kept the loop protection
+and wrote the limit into `docs/claude-hooks.md`, next to the 300-second timeout limit. The other note
+in that review, that the hook tests weren't in CI, became a step in #44.
+
+So hooks are not a security boundary. They turn the rules Claude is most likely to break into checks it
+can't argue with. CI is still the last gate.
 
 ## A CI pipeline with eight stages and four security gates
 
-<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.3. -->
+CI was my part of #2 and #19, mostly in #40 and #44. The course asks for eight stages, and `ci.yml`
+follows them: install, lint (ESLint, plus Prettier on changed files), typecheck, tests with a 70%
+coverage gate, build, Playwright E2E on desktop and mobile, security, and the Vercel preview that Haoran
+connected.
+
+Security has several layers, because none is enough alone. Before a commit, a pre-commit hook runs
+Gitleaks on staged changes. In CI, Gitleaks scans again, `npm audit` fails on high findings, and CodeQL
+runs on every PR. Before review, `security-reviewer` reads the diff against `docs/security.md`, our
+OWASP Top 10 notes. Haoran added security items to the Definition of Done (#58) and imported
+`security.md` into `CLAUDE.md` (#62).
+
+The AI PR review needed the most thought. It reads PR text that anyone could write, and it needs an API
+key. So I split it into two jobs. The first has the key but only a read-only GitHub token, and Claude
+gets no Bash, edit or web tools; it returns a C.L.E.A.R. review as JSON. The second can post the
+comment, but has no secret and runs no PR code. If a PR tries prompt injection, the worst case is a bad
+comment, not a leaked key.
+
+The best example is #67, Haoran's fix for the create form keeping old values. The
+[AI review](https://github.com/CharlieRK/buddyup/pull/67#issuecomment-7463897118) ran on head `2a0631d`,
+found no blocking issues, but listed an unverified edge case: if the user leaves before the POST
+returns, the form stays stale. Haoran turned it into a red test (`3358533`) and a fix (`0853630`). I then
+reviewed the final head and approved: 18/18 tests in that file, CI green. The AI review didn't run again
+on the final head. It raised the idea, a test proved it, and a person approved.
+
+The real-database tests have two locks. `check-url` refuses anything but the local `postgres:17`
+service with "test" in its name, and `check-report` fails if zero tests ran or any were skipped. On
+#67's final run, 26 real-database tests passed, none skipped.
 
 ## Auth.js, profiles and join requests
 
-<!-- Sijia: 250–350 words. See guide-for-sijia.md §3.1. -->
+Our first rulebook planned a hand-rolled JWT with `jose`. P3 asked for Auth.js or similar, so we switched
+in `AGENTS.md` v3, and I built it in #37: Credentials provider, JWT session in an httpOnly cookie, bcrypt
+with cost 10, and sign-up only for `@northeastern.edu`. A failed login always says "Email or password is
+incorrect", and an unknown email still checks a dummy hash, so timing doesn't show which accounts exist.
+
+My routine for each task: I wrote the contract (inputs, error codes, who can do what), Claude
+implemented it, and I ran `security-reviewer` on the result. That loop shaped the key design choice. The
+first review said the role was kept in the JWT for seven days, so a suspended user or a removed admin
+would keep access for a week. The next round found the role was still read from the token in one place.
+Now `getCurrentUser()` takes only the user id from the token and reads the account from the database on
+every request.
+
+Green tests were still not enough. All 304 tests, `tsc` and `next build` passed, but the real dev
+server returned a 500 on `/api/auth/session`. Next passes its own copy of `NextRequest`, so our
+`instanceof` check was false and wrapping the request again threw. I found it with `curl`, then wrote a
+failing test (`d6ed1a6`) before the fix (`b4a127e`).
+
+Profiles (#41) have a clear public boundary: other students see name, major, year and interests, never
+email, role or status. A missing, suspended or malformed id gets the same 404.
+
+Join requests (#38) run in Serializable transactions. A host can't approve when the activity is full,
+and the last approval sets it to `FULL`. My unit tests used fakes. Reviewing #38, Haoran ran two
+approvals for the last spot against real Postgres. Capacity stayed safe, but the adapter's conflict
+error had no `P2034` code, so my retry never ran. My fakes threw exactly the error I expected. The
+fix (`b08756d` → `ee07650`) checks both shapes. Mocks only test my assumptions; the real database
+tests the assumptions themselves.
 
 ## Writer and reviewer: why the second session matters
 
@@ -147,8 +246,9 @@ simpler, though: branch from `main`, keep PRs small, merge daily.
 - **Facts about ourselves.** When we asked Claude to reconstruct early standups from the git history,
   its first draft included a day with no commits and a meeting that never happened. Generated project
   history needs a source for every claim, just like generated code needs a test.
-- **Scope and secrets.** It never needed our `.env`, and a PreToolUse hook makes sure it can't edit
-  it. Deciding *what* to build, what to cut and when to stop was always ours.
+- **Scope and secrets.** It never needed our `.env`: a `permissions.deny` rule blocks reading it, and a
+  PreToolUse hook blocks Claude's file tools from editing it. Deciding *what* to build, what to cut
+  and when to stop was always ours.
 
 ## By the numbers, and what we'd do again
 
