@@ -161,7 +161,8 @@ scope and Dec 14–15 is polish.
   (6 turns, about $0.08) and github-actions[bot] posted the C.L.E.A.R. comment
   (https://github.com/CharlieRK/buddyup/pull/65#issuecomment-7463614691). The earlier failures were
   an unfunded API account, not the workflow.
-- **Still open:** #65 (evidence for #21, #23, #24) is waiting for review; the deliverables (#28).
+- **Merged on Dec 7:** #65 (evidence for #21, #23, #24, now closed) and #67 (create form reset, #66).
+- **Still open:** the deliverables (#28): this folder, the blog, the reflections and the showcase form.
 
 ## Retrospective (Dec 9)
 
