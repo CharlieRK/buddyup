@@ -2,6 +2,8 @@
 
 *By Haoran Lyu and Sijia Chen · December 2026*
 
+*Published on DEV: https://dev.to/charlierk/two-students-two-claude-code-sessions-one-production-app-building-buddyup-1plk*
+
 BuddyUp is a campus-only app where Northeastern students post small activities (a pickup game, a
 study session, a ramen run) and other students request to join. Hosts approve requests, every
 activity shows its open spots as a row of seat dots, and admins handle reports. It's live at
