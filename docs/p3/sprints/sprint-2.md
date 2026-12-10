@@ -149,7 +149,7 @@ scope and Dec 14–15 is polish.
 - **Blockers:** none. `main` needs one approval and authors can't approve their own PRs, so
   everything that needs my approval has to be ready by Dec 9.
 
-## Outcome (as of Dec 6)
+## Outcome (as of Dec 8)
 
 - **Merged:** 28 PRs (#29–#64), every one reviewed by the other partner
   (`docs/p3/worktrees-and-reviews.md`).
@@ -162,7 +162,9 @@ scope and Dec 14–15 is polish.
   (https://github.com/CharlieRK/buddyup/pull/65#issuecomment-7463614691). The earlier failures were
   an unfunded API account, not the workflow.
 - **Merged on Dec 7:** #65 (evidence for #21, #23, #24, now closed) and #67 (create form reset, #66).
-- **Still open:** the deliverables (#28): this folder, the blog, the reflections and the showcase form.
+- **Merged on Dec 7:** #68 (this folder, the blog, both reflections, the showcase draft).
+- **Blog published on Dec 8:** https://dev.to/charlierk/two-students-two-claude-code-sessions-one-production-app-building-buddyup-1plk
+- **Still open:** the video and the showcase form (#28).
 
 ## Retrospective (Dec 9)
 

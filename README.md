@@ -8,6 +8,9 @@ requests until the activity is full.
 
 **Live:** https://buddyup-omega.vercel.app (deploys automatically from `main`).
 
+**Blog post:** [Two students, two Claude Code sessions, one production app](https://dev.to/charlierk/two-students-two-claude-code-sessions-one-production-app-building-buddyup-1plk), how we built
+it with Claude Code.
+
 It works on desktop and mobile web as one responsive Next.js app. An Expo app in `mobile/` is a
 stretch goal.
 

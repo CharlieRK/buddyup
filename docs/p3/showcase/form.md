@@ -10,7 +10,7 @@ Copy each answer into the Google Form. Items marked **TODO** are filled in once 
 | Live app URL | https://buddyup-omega.vercel.app |
 | Repository URL | https://github.com/CharlieRK/buddyup |
 | Thumbnail | `docs/p3/showcase/thumbnail.png` (live Explore page, signed in) |
-| Blog post URL | **TODO:** dev.to / Medium link after publishing |
+| Blog post URL | https://dev.to/charlierk/two-students-two-claude-code-sessions-one-production-app-building-buddyup-1plk |
 | Video URL (5–10 min) | **TODO:** after recording |
 
 ## Longer description (if the form asks for one)
